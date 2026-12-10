@@ -24,6 +24,7 @@ public sealed partial class DeskController : IDisposable
     private readonly Forms.NotifyIcon tray;
     private readonly HotkeyHost hotkey;
     private readonly HotkeyHost summonHotkey;
+    private readonly HotkeyHost clipHotkey;
     private ManagerWindow? manager;
     private SettingsWindow? settingsWindow;
     private readonly Dictionary<(NoteStore, Guid), UnsavedNoteWindow> unsavedEdits = [];
@@ -83,6 +84,7 @@ public sealed partial class DeskController : IDisposable
         var menu = new TrayMenu();
         tray = new Forms.NotifyIcon { Text = "PaperDesk", Icon = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!) ?? System.Drawing.SystemIcons.Application, Visible = true, ContextMenuStrip = menu };
         menu.Items.Add(L.T("Новый листик"), null, (_, _) => NewNote());
+        var clipItem = (Forms.ToolStripMenuItem)menu.Items.Add(L.T("Вырезать фрагмент…"), null, (_, _) => CaptureScreenClip());
         menu.Items.Add(L.T("Все заметки"), null, (_, _) => ShowManager());
         var visibility = menu.Items.Add(L.T("Скрыть листики"), null, (_, _) => ToggleDesktopNotes());
         menu.Items.Add(L.T("Параметры"), null, (_, _) => ShowSettings());
@@ -90,18 +92,21 @@ public sealed partial class DeskController : IDisposable
         menu.Items.Add(L.T("Выход"), null, (_, _) => Exit());
         foreach (var item in menu.Items.OfType<Forms.ToolStripMenuItem>())
             item.Padding = new Forms.Padding(8, 3, 14, 3);
+        clipHotkey = new HotkeyHost(() => CaptureScreenClip(quick: true));
         menu.Opening += (_, _) =>
         {
             menu.ApplyTheme(ThemePalette.Find(Settings.Theme));
             visibility.Text = L.T(notesSuppressed || (minimizedStacks.Count > 0 && !stickies.Values.Any(w => w.IsVisible))
                 ? "Вернуть листики" : "Скрыть листики");
             visibility.Enabled = notesSuppressed || stickies.Count > 0;
+            clipItem.ShortcutKeyDisplayString = clipHotkey.Shortcut ?? "";
         };
         tray.DoubleClick += (_, _) => ShowManager();
         hotkey = new HotkeyHost(NewNote);
         summonHotkey = new HotkeyHost(SummonNotes);
         RegisterAtStartup(hotkey, Settings.Hotkey, L.T("Новый листик"));
         RegisterAtStartup(summonHotkey, Settings.SummonHotkey, L.T("Вызвать заметки"));
+        RegisterAtStartup(clipHotkey, Settings.ClipHotkey, L.T("Вырезать фрагмент"));
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged += DisplayChanged;
         Microsoft.Win32.SystemEvents.PowerModeChanged += PowerModeChanged;
         SystemParameters.StaticPropertyChanged += SystemParametersChanged;
@@ -174,12 +179,17 @@ public sealed partial class DeskController : IDisposable
     public void UpdateSettings(Settings value)
     {
         var previous = hotkey.Shortcut;
+        var previousSummon = summonHotkey.Shortcut;
         hotkey.Register(value.Hotkey);
-        try { summonHotkey.Register(value.SummonHotkey); }
+        try
+        {
+            summonHotkey.Register(value.SummonHotkey);
+            clipHotkey.Register(value.ClipHotkey);
+        }
         catch
         {
-            if (previous == null) hotkey.Clear();
-            else hotkey.Register(previous);
+            RestoreShortcut(summonHotkey, previousSummon);
+            RestoreShortcut(hotkey, previous);
             throw;
         }
         HotkeyWarning = "";
@@ -193,6 +203,12 @@ public sealed partial class DeskController : IDisposable
         foreach (var w in stickies.Values) w.ApplyLayer();
         ReconcileWindows();
         Changed?.Invoke();
+    }
+    private static void RestoreShortcut(HotkeyHost host, string? previous)
+    {
+        if (host.Shortcut == previous) return;
+        if (previous == null) host.Clear();
+        else host.Register(previous);
     }
     internal void SetTheme(string id)
     {
@@ -831,7 +847,8 @@ public sealed partial class DeskController : IDisposable
         foreach (var window in stickies.Values.ToList()) window.CloseFromController();
         stickies.Clear();
     }
-    private void ReconcileWindows(Guid? turningStack = null, int turnDirection = 0, bool animateOpening = true)
+    private void ReconcileWindows(Guid? turningStack = null, int turnDirection = 0, bool animateOpening = true,
+        (Guid Id, Vector Direction)? clipLanding = null)
     {
         if (notesSuppressed || draggedSheet != null) return;
         var groups = VisibleNotes().ToLookup(row => SurfaceStack(row.Placement), row => row.Note);
@@ -872,7 +889,16 @@ public sealed partial class DeskController : IDisposable
         }
         foreach (var id in loose)
         {
-            if (!stickies.TryGetValue(id, out var window)) CreateSticky(id, animateOpening).Show();
+            if (!stickies.TryGetValue(id, out var window))
+            {
+                window = CreateSticky(id, animateOpening);
+                if (clipLanding is { } clip && clip.Id == id)
+                {
+                    window.RaiseForWork();
+                    window.SettleClip(clip.Direction);
+                }
+                window.Show();
+            }
             else if (!window.IsCrumpling) window.RefreshContent();
         }
     }
@@ -920,7 +946,7 @@ public sealed partial class DeskController : IDisposable
     }
     public void Dispose()
     {
-        if (disposed) return; disposed = true; refresh.Stop(); backupTimer.Stop(); FlushWindows(); CloseStickies(); tray.Visible = false; tray.ContextMenuStrip?.Dispose(); tray.Dispose(); hotkey.Dispose(); summonHotkey.Dispose();
+        if (disposed) return; disposed = true; refresh.Stop(); backupTimer.Stop(); FlushWindows(); CloseStickies(); tray.Visible = false; tray.ContextMenuStrip?.Dispose(); tray.Dispose(); hotkey.Dispose(); summonHotkey.Dispose(); clipHotkey.Dispose();
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= DisplayChanged;
         Microsoft.Win32.SystemEvents.PowerModeChanged -= PowerModeChanged;
         SystemParameters.StaticPropertyChanged -= SystemParametersChanged;

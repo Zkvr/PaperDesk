@@ -11,6 +11,7 @@ public record Settings
     public string Theme { get; init; } = "graphite";
     public string Hotkey { get; init; } = "Ctrl+Alt+N";
     public string SummonHotkey { get; init; } = "Ctrl+Alt+Space";
+    public string ClipHotkey { get; init; } = "Ctrl+Alt+S";
     public bool AutoStart { get; init; }
     public bool StartInTray { get; init; } = true;
     public bool WelcomePending { get; init; }

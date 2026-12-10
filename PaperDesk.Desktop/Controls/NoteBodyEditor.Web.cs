@@ -165,6 +165,8 @@ public sealed partial class NoteBodyEditor
         DisposeWebEditor();
     }
 
+    internal void UseNativeForCurrentNote() => DisposeWebEditor();
+
     private void DisposeWebEditor()
     {
         if (webEditor is not { } host) return;

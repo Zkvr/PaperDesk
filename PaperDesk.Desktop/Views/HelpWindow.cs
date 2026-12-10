@@ -23,6 +23,7 @@ internal sealed class HelpWindow : UtilityWindow
         var keys = Section(L.T("Горячие клавиши"));
         Shortcut(keys, desk.Settings.Hotkey, L.T("Новый листик на рабочем столе"));
         Shortcut(keys, desk.Settings.SummonHotkey, L.T("Вызвать заметки поверх окон"));
+        Shortcut(keys, desk.Settings.ClipHotkey, L.T("Вырезать фрагмент"));
         Shortcut(keys, "Ctrl+N", L.T("Новый листик в менеджере"));
         Shortcut(keys, "Ctrl+F / Enter", L.T("Поиск / открыть результат"));
         Shortcut(keys, "Delete", L.T("Отправить выбранное в корзину"));

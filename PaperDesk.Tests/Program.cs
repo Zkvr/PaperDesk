@@ -27,6 +27,15 @@ var tests = new (string Name, Action Run)[]
         Equal(1, store.Import(Json.Write(backup)));
         Equal(true, png.SequenceEqual(store.ReadImage(clip.Id, store.ImageIds(clip.Id).Single())!));
     })),
+    ("Duplicating a clip keeps its image face and caption", () => WithStore(store => {
+        var png = TestPng();
+        var id = store.CreateClip(png, new Placement());
+        store.SaveText(id, null, "Caption", "", "");
+        var copyId = store.Duplicate(id)!.Value;
+        Equal(true, store.Find(copyId)!.Note.IsClip);
+        Equal("Caption", store.Find(copyId)!.Note.Body);
+        Equal(true, png.SequenceEqual(store.ReadImage(copyId, store.ImageIds(copyId).Single())!));
+    })),
     ("Restoring an exported backup preserves modification dates and order", () => WithPath(path => {
         using var source = new NoteStore(path);
         var first = new Note { Title = "First", CreatedAt = DateTimeOffset.UnixEpoch };
@@ -43,6 +52,34 @@ var tests = new (string Name, Action Run)[]
         Equal(second.CreatedAt, restored.Find(second.Id)!.Note.UpdatedAt);
         restored.SaveText(second.Id, null, "Edited after restoring", "", "");
         Equal(true, restored.Find(second.Id)!.Note.UpdatedAt > second.CreatedAt);
+    })),
+    ("Screen clips commit the picture and placement together and roll back on image failure", () => WithPath(path => {
+        var png = TestPng();
+        var placement = new Placement { X = 201, Y = 172, Width = 340, Height = 286 };
+        Guid id;
+        using (var store = new NoteStore(path))
+        {
+            var notifications = 0;
+            store.Updated += _ => notifications++;
+            Throws<InvalidDataException>(() => store.CreateClip([], placement));
+            id = store.CreateClip(png, placement);
+            Equal(1, notifications);
+            Equal(true, store.Find(id)!.Note.IsClip);
+            Equal(false, store.Find(id)!.Note.IsEmpty);
+            using var db = new Microsoft.Data.Sqlite.SqliteConnection(
+                new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString());
+            db.Open();
+            using var cmd = db.CreateCommand();
+            cmd.CommandText = "CREATE TRIGGER fail_clip BEFORE INSERT ON note_images BEGIN SELECT RAISE(ABORT, 'test image write failure'); END;";
+            cmd.ExecuteNonQuery();
+            Throws<Microsoft.Data.Sqlite.SqliteException>(() => store.CreateClip(png, placement));
+            Equal(1, notifications);
+        }
+        using var reopened = new NoteStore(path);
+        Equal(id, reopened.All().Single().Note.Id);
+        Equal(id, reopened.Pending().Single().Note.Id);
+        Equal(placement with { NoteId = id, StackId = null, Visible = true }, reopened.AllPlacements().Values.Single());
+        Equal(true, png.SequenceEqual(reopened.ReadImage(id, reopened.ImageIds(id).Single())!));
     })),
     ("Unicode checklist toggles only the clicked marker and preserves surrounding text", () => {
         var text="Покупки\n☐ Молоко\n☑ Хлеб\nобычная строка";

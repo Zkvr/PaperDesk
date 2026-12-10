@@ -16,7 +16,9 @@ public record Note
     public DateTimeOffset? DeletedAt { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public DateTimeOffset? PurgedAt { get; init; }
-    public bool IsEmpty => string.IsNullOrWhiteSpace(Title) && string.IsNullOrWhiteSpace(Body);
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool IsClip { get; init; }
+    public bool IsEmpty => !IsClip && string.IsNullOrWhiteSpace(Title) && string.IsNullOrWhiteSpace(Body);
 }
 
 public record LocalNote(Note Note, long Generation, bool Dirty, Note? Conflict);

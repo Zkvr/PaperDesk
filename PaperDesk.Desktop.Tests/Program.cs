@@ -48,6 +48,8 @@ static partial class UiChecks
         if (args is ["--manager-scale", var managerFolder]) return PerformanceChecks.CheckScrolling(managerFolder);
         if (args is ["--usability", var usabilityFolder]) return UsabilityChecks.Run(usabilityFolder);
         if (args is ["--projects", var projectsFolder]) { CheckProjects(projectsFolder); return 0; }
+        if (args is ["--clips", var clipFolder]) { CheckClips(clipFolder); return 0; }
+        if (args is ["--clip-gesture"]) { CheckClipGesture(); return 0; }
         if (args is ["--windows-shell", var shellFolder]) return WindowsShellChecks.CheckDesktop(shellFolder);
         if (args is ["--tray-exit", var trayFolder]) return WindowsShellChecks.CheckTrayExit(trayFolder);
         if (args is ["--editor-lifetime", var lifetimeFolder]) return WebEditorChecks.RunLifetime(lifetimeFolder);
@@ -873,7 +875,7 @@ static partial class UiChecks
                     "Behavior settings must keep the Windows startup controls");
                 pages.Single(page => Equals(page.Content, "Горячие клавиши")).IsChecked = true;
                 settings.UpdateLayout();
-                Require(Descendants(settings).OfType<TextBox>().Count() == 2 &&
+                Require(Descendants(settings).OfType<TextBox>().Count() == 3 &&
                     Descendants(settings).OfType<TextBlock>().Any(text => text.Text.StartsWith("Данные: ", StringComparison.Ordinal)),
                     "Keyboard settings must show both shortcuts and keep the data location visible");
             }

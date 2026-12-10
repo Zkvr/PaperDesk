@@ -15,6 +15,8 @@ public partial class StickyWindow : Window
     public Guid? StackId { get; internal set; }
     private bool loading = true, controllerClose;
     private Guid displayedNoteId;
+    private Guid? clipImageId;
+    private bool clipBack;
     private string shownTitle = "", shownBody = "";
     public bool IsRaised { get; private set; }
     private long raisedAt;
@@ -99,6 +101,12 @@ public partial class StickyWindow : Window
         PreviewKeyDown += (_, e) =>
         {
             if (IsCrumpling) { e.Handled = true; return; }
+            if (ClipTurn.IsRunning)
+            {
+                if (e.Key == Key.Escape) StopClipTurn();
+                e.Handled = true;
+                return;
+            }
             if (BodyBox.IsEditing && e.Key == Key.F && Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift))
             { BodyBox.OpenFormatMenu(); e.Handled = true; return; }
             if (e.Key == Key.N && Keyboard.Modifiers == ModifierKeys.Control) { desk.NewNote(); e.Handled = true; }
@@ -135,12 +143,15 @@ public partial class StickyWindow : Window
         loading = true;
         var changedSheet = displayedNoteId != id;
         displayedNoteId = id;
+        if (changedSheet || !textOnly) LoadClip(row.Note, changedSheet);
         var draft = desk.UnsavedDraft(desk.Store, id);
         var title = draft?.Title ?? row.Note.Title;
         var body = draft?.Body ?? row.Note.Body;
         if (TitleBox.Text != title) TitleBox.Text = title;
         if (BodyBox.Text != body) { var caret = BodyBox.CaretIndex; BodyBox.Text = body; BodyBox.CaretIndex = Math.Min(caret, BodyBox.Text.Length); }
-        Pictures.Bind(desk.Store, id, row.Note is { ArchivedAt: null, DeletedAt: null });
+        var editable = row.Note is { ArchivedAt: null, DeletedAt: null };
+        Pictures.Bind(desk.Store, ClipFace.Source == null ? id : null, editable && ClipFace.Source == null);
+        if (ClipFace.Source != null) BodyBox.UseNativeForCurrentNote();
         if (changedSheet)
         {
             TitleBox.Select(0, 0);
@@ -185,7 +196,70 @@ public partial class StickyWindow : Window
         loading = false;
         return true;
     }
-    public void FocusEditor() => Dispatcher.BeginInvoke(() => { if (IsVisible && !IsCrumpling) BodyBox.FocusForInput(); });
+    private void LoadClip(Note note, bool changedSheet)
+    {
+        var images = note.IsClip ? desk.Store.ImageIds(note.Id) : [];
+        Guid? imageId = images.Count > 0 ? images[0] : null;
+        if (changedSheet || imageId != clipImageId)
+        {
+            StopClipTurn();
+            if (changedSheet) clipBack = false;
+            clipImageId = imageId;
+            ClipFace.Source = imageId is Guid key && desk.Store.ReadImage(note.Id, key) is { } bytes ? NotePictures.Decode(bytes) : null;
+        }
+        ShowClipSide();
+    }
+
+    private void ShowClipSide()
+    {
+        var clip = ClipFace.Source != null;
+        ClipPreviewButton.Visibility = clip && !clipBack ? Visibility.Visible : Visibility.Collapsed;
+        TitleBox.Visibility = BodyBox.Visibility = clip && !clipBack ? Visibility.Collapsed : Visibility.Visible;
+        ClipFlipButton.Visibility = clip ? Visibility.Visible : Visibility.Collapsed;
+        var label = L.T(clipBack ? "Показать снимок" : "Перевернуть и подписать");
+        ClipFlipButton.ToolTip = label;
+        System.Windows.Automation.AutomationProperties.SetName(ClipFlipButton, label);
+    }
+
+    private void OpenClipClick(object sender, RoutedEventArgs e)
+    {
+        if (ClipFace.Source is System.Windows.Media.Imaging.BitmapSource bitmap) Pictures.OpenViewer(bitmap);
+    }
+
+    private void FlipClipClick(object sender, RoutedEventArgs e)
+    {
+        if (ClipFace.Source == null || ClipTurn.IsRunning || dragging || IsCrumpling) return;
+        if (clipBack) { BodyBox.EndEdit(); Flush(); }
+        ResetPaperMotion();
+        if (MotionEnabled && ClipTurn.Play(Paper, TurnOver, () => { StopClipTurn(); FocusEditor(); }))
+        {
+            FlatFace.Opacity = 0;
+            FlatFace.IsHitTestVisible = false;
+            return;
+        }
+        TurnOver();
+        FocusEditor();
+
+        void TurnOver()
+        {
+            clipBack = !clipBack;
+            ShowClipSide();
+        }
+    }
+
+    private void StopClipTurn()
+    {
+        ClipTurn.Clear();
+        FlatFace.Opacity = BentFace.IsVisible ? 0 : 1;
+        FlatFace.IsHitTestVisible = true;
+    }
+
+    public void FocusEditor() => Dispatcher.BeginInvoke(() =>
+    {
+        if (!IsVisible || IsCrumpling) return;
+        if (ClipPreviewButton.Visibility == Visibility.Visible) ClipFlipButton.Focus();
+        else BodyBox.FocusForInput();
+    });
     private void TextEdited(object sender, TextChangedEventArgs e) { if (!loading) Flush(); }
     public void Flush()
     {
@@ -261,7 +335,18 @@ public partial class StickyWindow : Window
     private bool MotionEnabled => desk.Settings.Animations && SystemParameters.ClientAreaAnimation;
 
     private Window? landing;
+    private readonly TranslateTransform clipOffset = new();
+    private bool settlingClip;
     internal PaperPose CurrentPaperPose { get; private set; }
+
+    internal void SettleClip(Vector direction)
+    {
+        if (!MotionEnabled || ClipFace.Source == null) return;
+        if (direction.Length > 0) direction.Normalize();
+        settlingClip = true;
+        SheetFrame.RenderTransform = clipOffset;
+        dragResponse.Land(new PaperPose(new Point(.72, .78), direction * -.24, .38, default, default));
+    }
 
     internal void SettleOnStack(Guid previous, Rect from, PaperPose pose)
     {
@@ -415,6 +500,19 @@ public partial class StickyWindow : Window
         var flex = pose.Flex;
         var strength = Math.Clamp(flex.Length, 0, 1);
         var peel = Math.Clamp(pose.Peel, 0, 1);
+        if (settlingClip)
+        {
+            if (strength < .002 && peel < .002)
+            {
+                SheetFrame.RenderTransform = Transform.Identity;
+                settlingClip = false;
+            }
+            else
+            {
+                clipOffset.X = Math.Clamp(flex.X * 18, -4, 4);
+                clipOffset.Y = Math.Clamp(flex.Y * 18, -4, 4);
+            }
+        }
         if (projectingPeel && (peel > .002 || strength > .002) && Paper.ActualWidth > 0 && Paper.ActualHeight > 0)
         {
             Paper.Effect = null;
@@ -435,6 +533,7 @@ public partial class StickyWindow : Window
 
     private void ResetPaperMotion()
     {
+        StopClipTurn();
         landing?.Close();
         landing = null;
         projectingPeel = false;

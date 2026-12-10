@@ -38,6 +38,7 @@ internal sealed class SettingsWindow : UtilityWindow
         var keys = Section(L.T("Горячие клавиши"));
         var shortcut = Field(keys, L.T("Новый листик"), settings.Hotkey);
         var summon = Field(keys, L.T("Вызвать заметки поверх окон"), settings.SummonHotkey);
+        var clip = Field(keys, L.T("Вырезать фрагмент"), settings.ClipHotkey);
         keys.Children.Add(Secondary(L.T("Введите сочетание, например Ctrl+Alt+N.")));
 
         var save = new Button { Content = L.T("Сохранить параметры"), Padding = new Thickness(14, 7, 14, 7), VerticalAlignment = VerticalAlignment.Center, Style = (Style)FindResource("AccentButton") };
@@ -66,7 +67,7 @@ internal sealed class SettingsWindow : UtilityWindow
             {
                 desk.UpdateSettings(desk.Settings with
                 {
-                    Hotkey = shortcut.Text, SummonHotkey = summon.Text, DesktopLayer = desktop.IsChecked == true,
+                    Hotkey = shortcut.Text, SummonHotkey = summon.Text, ClipHotkey = clip.Text, DesktopLayer = desktop.IsChecked == true,
                     Animations = animations.IsChecked == true, NativeEditor = editor.IsChecked == true,
                     SnapNotes = snap.IsChecked == true, AutoStart = startup.IsChecked == true,
                     StartInTray = tray.IsChecked == true, ShowNotesAtStartup = notes.IsChecked == true, StackedNotes = stacks.IsChecked == true

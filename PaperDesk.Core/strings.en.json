@@ -398,5 +398,17 @@
   "Файл или ссылка для всей стопки": "Attach a file or link to this entire stack",
   "Файл проекта или ссылка": "Project file or link",
   "Обучение": "Learn",
-  "Резервная копия JSON|*.json": "JSON backup|*.json"
+  "Резервная копия JSON|*.json": "JSON backup|*.json",
+  "Вырезать фрагмент": "Capture a clip",
+  "Вырезать фрагмент…": "Capture a clip…",
+  "Выделите фрагмент · Esc — отмена": "Select an area · Esc to cancel",
+  "Потяните фрагмент на стол · Enter — оставить на месте · Esc — отмена": "Drag the clip to the desktop · Enter to place it here · Esc to cancel",
+  "Не удалось создать вырезку. Попробуйте ещё раз.": "Could not create the clip. Please try again.",
+  "Снимок вырезки": "Clipped image",
+  "Показать снимок": "Show the clipped image",
+  "Перевернуть и подписать": "Flip to add a caption",
+  "Выделите фрагмент и отпустите мышь · Esc — отмена": "Drag to select, then release to save · Esc to cancel",
+  "Открыть вырезку крупнее": "Open a larger view",
+  "По размеру окна": "Fit to window",
+  "Один пиксель снимка на пиксель экрана": "Show at original pixel size"
 }

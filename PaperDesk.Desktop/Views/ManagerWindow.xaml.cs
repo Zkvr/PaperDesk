@@ -379,6 +379,7 @@ public partial class ManagerWindow : Window
     {
         var actions = new List<(string, RoutedEventHandler)>
         {
+            (L.T("Вырезать фрагмент…"), (_, _) => desk.CaptureScreenClip()),
             (L.T("Импортировать заметки…"), ImportClick), (L.T("Экспортировать копию…"), ExportClick),
             (L.T("Восстановить резервную копию…"), RestoreBackupClick)
         };

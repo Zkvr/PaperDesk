@@ -98,7 +98,8 @@ public sealed class NoteStore : INoteStore, IDisposable
             var copy = new Note
             {
                 Title = string.IsNullOrWhiteSpace(source.Title) ? L.T("Копия заметки") : L.F("{0} — копия", source.Title),
-                Body = source.Body
+                Body = source.Body,
+                IsClip = source.IsClip
             };
             copyId = copy.Id;
             SaveInternal(copy);
@@ -467,6 +468,22 @@ public sealed class NoteStore : INoteStore, IDisposable
                 ("$note", noteId.ToString()), ("$id", id.ToString()));
             return c.ExecuteScalar() as byte[];
         }
+    }
+
+    public Guid CreateClip(byte[] png, Placement placement)
+    {
+        if (!NoteImage.IsValid(png)) throw new InvalidDataException("Invalid clip image.");
+        var note = new Note { IsClip = true };
+        lock (gate)
+        {
+            using var tx = db.BeginTransaction();
+            SaveInternal(note);
+            PutPlacement(placement with { NoteId = note.Id, StackId = null, Visible = true });
+            PutImage(new NoteImage(note.Id, Guid.NewGuid(), png, new NoteImageLayout(0, 0, 1, ImageTextMode.Inline)));
+            tx.Commit();
+        }
+        Notify();
+        return note.Id;
     }
 
     public bool AddImages(Guid noteId, IReadOnlyList<byte[]> pictures, NoteImageLayout? position = null)

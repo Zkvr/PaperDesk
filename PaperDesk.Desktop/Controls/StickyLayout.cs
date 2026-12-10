@@ -8,9 +8,10 @@ public static class StickyLayout
     internal static Thickness FaceMargin(double width, double height) =>
         new(IsCompact(width, height) ? 8 : 14);
 
-    internal static Rect DesktopDropBounds(Point screenPoint, Matrix fromDevice, Size size, Point? grip = null)
+    internal static Rect DesktopDropBounds(Point screenPoint, Matrix fromDevice, Size size, Point? grip = null,
+        System.Drawing.Rectangle? workArea = null)
     {
-        var work = System.Windows.Forms.Screen.FromPoint(new System.Drawing.Point((int)screenPoint.X, (int)screenPoint.Y)).WorkingArea;
+        var work = workArea ?? System.Windows.Forms.Screen.FromPoint(new System.Drawing.Point((int)screenPoint.X, (int)screenPoint.Y)).WorkingArea;
         var area = Rect.Transform(new Rect(work.Left, work.Top, work.Width, work.Height), fromDevice);
         var point = fromDevice.Transform(screenPoint);
         var offset = grip is Point g ? new Vector(-g.X * size.Width, -g.Y * size.Height) : new Vector(10, 12);

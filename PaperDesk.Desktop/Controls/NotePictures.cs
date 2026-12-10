@@ -418,7 +418,7 @@ public sealed class NotePictures : Canvas
         throw new InvalidDataException();
     }
 
-    private static BitmapSource? Decode(byte[] png, int width = 0)
+    internal static BitmapSource? Decode(byte[] png, int width = 0)
     {
         if (!NoteImage.IsValid(png)) return null;
         try
@@ -445,6 +445,11 @@ public sealed class NotePictures : Canvas
     private void OpenImage(byte[] png, NoteStore target, Guid note, Guid id)
     {
         if (Decode(png) is not { } bitmap) { ShowError("Не удалось прочитать изображение."); return; }
+        OpenViewer(bitmap, editable ? () => Remove(target, note, id) : null);
+    }
+
+    internal void OpenViewer(BitmapSource bitmap, Action? removeImage = null)
+    {
         preview?.Close();
         var owner = Window.GetWindow(this);
         var window = new Window
@@ -458,16 +463,36 @@ public sealed class NotePictures : Canvas
         var copy = new Button { Content = L.T("Копировать изображение") };
         copy.Click += (_, _) => Copy(bitmap);
         actions.Children.Add(copy);
-        if (editable)
+        if (removeImage != null)
         {
             var remove = new Button { Content = L.T("Удалить изображение") };
-            remove.Click += (_, _) => Remove(target, note, id);
+            remove.Click += (_, _) => removeImage();
             actions.Children.Add(remove);
         }
         var layout = new DockPanel();
         DockPanel.SetDock(actions, Dock.Bottom);
         layout.Children.Add(actions);
-        layout.Children.Add(new Image { Source = bitmap, Stretch = Stretch.Uniform, Margin = new Thickness(12) });
+        var image = new Image { Source = bitmap, Stretch = Stretch.Uniform, Margin = new Thickness(12) };
+        var scroll = new ScrollViewer
+        {
+            Content = image, HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled
+        };
+        layout.Children.Add(scroll);
+        var actualPixels = false;
+        var zoom = new Button { Content = "100%", ToolTip = L.T("Один пиксель снимка на пиксель экрана") };
+        zoom.Click += (_, _) =>
+        {
+            actualPixels = !actualPixels;
+            var dpi = VisualTreeHelper.GetDpi(window);
+            image.Width = actualPixels ? bitmap.PixelWidth / dpi.DpiScaleX : double.NaN;
+            image.Height = actualPixels ? bitmap.PixelHeight / dpi.DpiScaleY : double.NaN;
+            scroll.HorizontalScrollBarVisibility = scroll.VerticalScrollBarVisibility =
+                actualPixels ? ScrollBarVisibility.Auto : ScrollBarVisibility.Disabled;
+            zoom.Content = actualPixels ? L.T("По размеру окна") : "100%";
+            zoom.ToolTip = actualPixels ? L.T("По размеру окна") : L.T("Один пиксель снимка на пиксель экрана");
+        };
+        actions.Children.Insert(0, zoom);
         window.Content = layout;
         window.PreviewKeyDown += (_, e) =>
         {

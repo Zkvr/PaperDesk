@@ -13,6 +13,7 @@
       <Grid x:Name="DragHandle" Background="Transparent">
         <TextBlock Text="⠿" Foreground="#514B40" Opacity="0.7" VerticalAlignment="Center" FontSize="19" Cursor="SizeAll"/>
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+          <Button x:Name="ClipFlipButton" Style="{StaticResource PaperButton}" Content="↻" FontSize="17" Visibility="Collapsed" Click="FlipClipClick"/>
           <Button x:Name="PinButton" Style="{StaticResource PaperButton}" Content="&#xE718;" FontFamily="Segoe MDL2 Assets" FontSize="14" Click="PinClick" ToolTip="{paper:T Text='Закрепить поверх окон'}" AutomationProperties.Name="{paper:T Text='Закрепить поверх окон'}"/>
           <Button x:Name="AppearanceButton" Style="{StaticResource PaperButton}" Click="ColorClick" ToolTip="{paper:T Text='Оформление листика'}" AutomationProperties.Name="{paper:T Text='Оформление листика'}"><Ellipse x:Name="ColorDot" Width="14" Height="14" Fill="#DAB963" Stroke="{StaticResource PaperInk}" StrokeThickness="1.3"/></Button>
           <Button Style="{StaticResource PaperButton}" Content="•••" Click="MenuClick" ToolTip="{paper:T Text='Действия с заметкой'}" AutomationProperties.Name="{paper:T Text='Действия с заметкой'}"/>
@@ -31,6 +32,11 @@
       </Grid>
       <paper:NoteBodyEditor x:Name="BodyBox" Grid.Row="2" TextChanged="TextEdited" AutomationProperties.Name="{paper:T Text='Текст заметки'}"/>
       <paper:NotePictures x:Name="Pictures" Grid.Row="2"/>
+      <Button x:Name="ClipPreviewButton" Grid.Row="1" Grid.RowSpan="2" Style="{StaticResource PaperButton}" Visibility="Collapsed"
+              Margin="0,4,0,2" Padding="0" Cursor="Hand" Click="OpenClipClick"
+              ToolTip="{paper:T Text='Открыть вырезку крупнее'}" AutomationProperties.Name="{paper:T Text='Открыть вырезку крупнее'}">
+        <Image x:Name="ClipFace" Stretch="Uniform" AutomationProperties.Name="{paper:T Text='Снимок вырезки'}"/>
+      </Button>
       <Grid x:Name="StackNavigation" Grid.Row="3" Visibility="Collapsed" Margin="0,8,0,0"><Grid.ColumnDefinitions><ColumnDefinition Width="34"/><ColumnDefinition Width="*"/><ColumnDefinition Width="34"/></Grid.ColumnDefinitions><Button x:Name="PreviousSheet" Style="{StaticResource PaperButton}" Content="‹" FontSize="24" Padding="5,0" Click="PreviousStackClick" ToolTip="{paper:T Text='Предыдущий листик (Ctrl+PageUp)'}" AutomationProperties.Name="{paper:T Text='Предыдущий листик'}"/><Button x:Name="StackLabel" Grid.Column="1" Style="{StaticResource PaperButton}" FontSize="13" Padding="3,4" Click="StackMenuClick" ToolTip="{paper:T Text='Выбрать листик из стопки'}"/><Button x:Name="NextSheet" Style="{StaticResource PaperButton}" Grid.Column="2" Content="›" FontSize="24" Padding="5,0" Click="NextStackClick" ToolTip="{paper:T Text='Следующий листик (Ctrl+PageDown)'}" AutomationProperties.Name="{paper:T Text='Следующий листик'}"/></Grid>
     </Grid>
       <Border x:Name="PeelHandle" Height="12" Margin="12,0,36,0" VerticalAlignment="Bottom" Background="Transparent" Cursor="Hand" ToolTip="{paper:T Text='Потяните нижний край, чтобы оторвать листик'}" AutomationProperties.Name="{paper:T Text='Оторвать листик'}">
@@ -44,7 +50,8 @@
     </Grid>
   </paper:PaperSurface>
   </Grid>
-  <paper:BentPaperView x:Name="BentFace"/></Grid>
+  <paper:BentPaperView x:Name="BentFace"/>
+  <paper:PaperFlipView x:Name="ClipTurn"/></Grid>
   <paper:PaperCrumple x:Name="Crumple"/>
   </Grid>
 </Window>
