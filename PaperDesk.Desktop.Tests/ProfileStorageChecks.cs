@@ -20,6 +20,20 @@ internal static class ProfileStorageChecks
         Require(ProfileStorage.Resolve(["--startup", "--data", custom], app, local) == (custom, null),
             "An explicit profile must take precedence even at startup");
         RequireThrows<ArgumentException>(() => ProfileStorage.Resolve(["--data"], app, local));
+        var (withSeparator, _) = ProfileStorage.Resolve(["--data", custom + Path.DirectorySeparatorChar], app, local);
+        var key = ProfileStorage.Key(custom);
+        using (var first = new Mutex(true, "Local\\PaperDesk-" + key, out var created))
+        {
+            Require(created, "The fixture must reserve the fresh profile");
+            try
+            {
+                using var second = new Mutex(false, "Local\\PaperDesk-" + ProfileStorage.Key(withSeparator), out var secondCreated);
+                Require(!secondCreated, "A trailing separator must resolve to the existing profile mutex");
+            }
+            finally { first.ReleaseMutex(); }
+        }
+        Require(key == ProfileStorage.Key(Path.Combine(testRoot, ".", "custom profile").ToUpperInvariant()) &&
+            key != ProfileStorage.Key(legacy), "Equivalent paths must share a key and distinct profiles must stay isolated");
         Console.WriteLine("PASS portable, installed and explicit profile selection");
         CheckBackups(testRoot);
         CheckCachedProfile(testRoot);
@@ -131,8 +145,9 @@ internal static class ProfileStorageChecks
         var group = Guid.NewGuid();
         store.SaveStack(new DesktopStack(group, "Backup fixture", 100, 100, 310, 330, note.Id));
         store.SavePlacement(new Placement { NoteId = note.Id, StackId = group, Color = "#FFB9BB", Visible = true });
-        var png = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jIZkAAAAASUVORK5CYII=");
+        var png = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGOQiFoAAAGgAROwqO3XAAAAAElFTkSuQmCC");
         Require(store.AddImages(note.Id, [png]), "Add a real PNG to the backup fixture");
+        var updatedAt = store.Find(note.Id)!.Note.UpdatedAt;
         var time = new DateTimeOffset(2026, 11, 17, 0, 0, 0, TimeSpan.Zero);
         for (var slot = 0; slot < 8; slot++)
             Require(ProfileBackups.Capture(store, copies, time.AddHours(slot)), "Save each hourly snapshot");
@@ -147,10 +162,17 @@ internal static class ProfileStorageChecks
         Require(!Directory.EnumerateFileSystemEntries(Path.Combine(root, "restored")).Any(),
             "Declining a large backup must leave no partial profile");
         File.Delete(large);
+        var damaged = Path.Combine(copies, "damaged.json");
+        var snapshot = Json.Read<Backup>(File.ReadAllText(files[0]));
+        File.WriteAllText(damaged, Json.Write(snapshot with { Images = [snapshot.Images![0] with { Png = png[..45] }] }));
+        RequireThrows<InvalidDataException>(() => ProfileBackups.Restore(damaged, root));
+        Require(!Directory.EnumerateFileSystemEntries(Path.Combine(root, "restored")).Any(),
+            "A damaged attachment must leave no partial restored profile");
         var restored = ProfileBackups.Restore(files[0], root);
         using var recovered = new NoteStore(Path.Combine(restored, "profiles", "local", "notes.db"));
         Require(recovered.Find(note.Id)?.Note.Body == "historical text" && recovered.GetPlacement(note.Id).Color == "#FFB9BB",
             "Restore text and appearance into a separate profile");
+        Require(recovered.Find(note.Id)?.Note.UpdatedAt == updatedAt, "Restore the original modification date");
         Require(recovered.GetStack(group)?.ActiveNoteId == note.Id &&
             recovered.ReadImage(note.Id, recovered.ImageIds(note.Id).Single())!.SequenceEqual(png),
             "Restore the original stack and attachment into the new profile");

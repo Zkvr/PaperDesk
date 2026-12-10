@@ -30,8 +30,11 @@ internal static class ProfileStorage
 
     internal static bool IsInstalled(string appDirectory) => Exists(Path.Combine(appDirectory, InstalledMarker), directory: false);
 
-    internal static string Key(string root) =>
-        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(root.ToLowerInvariant())))[..20];
+    internal static string Key(string root)
+    {
+        var path = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(path.ToLowerInvariant())))[..20];
+    }
 
     internal static void Migrate(string root, string? legacyRoot)
     {

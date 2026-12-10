@@ -7,6 +7,43 @@ if (args is ["--interrupted-write", var interruptedPath])
 
 var tests = new (string Name, Action Run)[]
 {
+    ("Damaged PNGs in a backup are rejected without importing any notes", () => WithPath(path => {
+        using var store = new NoteStore(path);
+        var existing = new Note { Body = "Existing note" };
+        store.Save(existing);
+        var clip = new Note { Body = "Image fixture" };
+        var png = TestPng();
+        var corrupt = png.ToArray();
+        corrupt[45] ^= 1;
+        var backup = new Backup(1, DateTimeOffset.UtcNow, [clip], [], [],
+            Images: [new NoteImage(clip.Id, Guid.NewGuid(), png)]);
+        foreach (var damaged in new[] { png[..45], png[..^12], corrupt })
+        {
+            var file = Path.Combine(Path.GetDirectoryName(path)!, "damaged-image.json");
+            File.WriteAllText(file, Json.Write(backup with { Images = [backup.Images![0] with { Png = damaged }] }));
+            Throws<InvalidDataException>(() => store.ImportFiles([file]));
+            Equal(existing.Id, store.All().Single().Note.Id);
+        }
+        Equal(1, store.Import(Json.Write(backup)));
+        Equal(true, png.SequenceEqual(store.ReadImage(clip.Id, store.ImageIds(clip.Id).Single())!));
+    })),
+    ("Restoring an exported backup preserves modification dates and order", () => WithPath(path => {
+        using var source = new NoteStore(path);
+        var first = new Note { Title = "First", CreatedAt = DateTimeOffset.UnixEpoch };
+        var second = new Note { Title = "Second", CreatedAt = DateTimeOffset.UnixEpoch.AddDays(1) };
+        var seed = new Backup(1, DateTimeOffset.UtcNow,
+            [second with { UpdatedAt = second.CreatedAt }, first with { UpdatedAt = first.CreatedAt }], [], []);
+        source.Import(Json.Write(seed));
+        var exported = Path.Combine(Path.GetDirectoryName(path)!, "dated.json");
+        source.ExportFile(exported);
+        using var restored = new NoteStore(Path.Combine(Path.GetDirectoryName(path)!, "restored.db"));
+        Equal(2, restored.ImportFiles([exported]));
+        Equal(second.Id, restored.All().First().Note.Id);
+        Equal(first.CreatedAt, restored.Find(first.Id)!.Note.UpdatedAt);
+        Equal(second.CreatedAt, restored.Find(second.Id)!.Note.UpdatedAt);
+        restored.SaveText(second.Id, null, "Edited after restoring", "", "");
+        Equal(true, restored.Find(second.Id)!.Note.UpdatedAt > second.CreatedAt);
+    })),
     ("Unicode checklist toggles only the clicked marker and preserves surrounding text", () => {
         var text="Покупки\n☐ Молоко\n☑ Хлеб\nобычная строка";
         Equal(2, Checklist.Read(text).Count); Equal("Молоко",Checklist.Read(text)[0].Label);
@@ -244,7 +281,7 @@ var tests = new (string Name, Action Run)[]
     ("Import collision keeps the existing note and moves history, images and placement to the copy", () => WithStore(s => {
         var note = new Note { Body = "original" };
         var stack = new DesktopStack(Guid.NewGuid(), "Imported stack", 10, 20, 310, 330, note.Id);
-        var png = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+V04cAAAAASUVORK5CYII=");
+        var png = TestPng();
         var layout = new NoteImageLayout(.2, .3, .4, ImageTextMode.Inline, 1);
         var backup = new Backup(1, DateTimeOffset.UtcNow, [note],
             [new Placement { NoteId = note.Id, StackId = stack.Id }], [note with { Body = "previous" }],
@@ -271,7 +308,7 @@ var tests = new (string Name, Action Run)[]
     })),
     ("Duplicating a note copies paper styling and attachments into an independent draft", () => WithStore(s => {
         var source = new Note { Title = "Plan", Body = "- [x] Keep the original\n\n**Text**" };
-        var png = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+V04cAAAAASUVORK5CYII=");
+        var png = TestPng();
         var layout = new NoteImageLayout(.2, .3, .4, ImageTextMode.Wrap, 1);
         s.Save(source);
         var outgoing = s.Pending().Single();
@@ -536,6 +573,7 @@ foreach (var test in tests) { try { test.Run(); Console.WriteLine($"PASS {test.N
 Console.WriteLine($"{tests.Length - failures}/{tests.Length} passed");
 return failures == 0 ? 0 : 1;
 
+static byte[] TestPng() => Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGOQiFoAAAGgAROwqO3XAAAAAElFTkSuQmCC");
 static void Equal<T>(T expected, T actual) { if (!Equals(expected, actual)) throw new Exception($"Expected {expected}, got {actual}"); }
 static void Throws<T>(Action action) where T : Exception { try { action(); } catch (T) { return; } throw new Exception($"Expected {typeof(T).Name}"); }
 static void WithStore(Action<NoteStore> action) => WithPath(p => { using var s = new NoteStore(p); action(s); });

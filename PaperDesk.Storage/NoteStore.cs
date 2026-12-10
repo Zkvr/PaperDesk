@@ -146,11 +146,16 @@ public sealed class NoteStore : INoteStore, IDisposable
         Notify(id);
         return true;
     }
-    private void SaveInternal(Note note)
+    private void SaveInternal(Note note, bool preserveUpdatedAt = false)
     {
         if (IsPurged(note.Id)) return;
         var before = Find(note.Id);
-        var n = note with { OwnerId = owner, Revision = before?.Note.Revision ?? 0, UpdatedAt = DateTimeOffset.UtcNow };
+        var n = note with
+        {
+            OwnerId = owner,
+            Revision = before?.Note.Revision ?? 0,
+            UpdatedAt = preserveUpdatedAt ? note.UpdatedAt : DateTimeOffset.UtcNow
+        };
         var row = new LocalNote(n, (before?.Generation ?? 0) + 1, true, before?.Conflict);
         Put(row);
         if (row.Conflict == null && FindOutgoing(note.Id) is not { Rejected: false })
@@ -663,7 +668,7 @@ public sealed class NoteStore : INoteStore, IDisposable
         var sourceIds = backup.Notes.Select(note => note.Id).ToHashSet();
         if (sourceIds.Count != backup.Notes.Count)
             throw new InvalidDataException(L.T("Неподдерживаемый формат резервной копии"));
-        if (backup.Images is { } images && (images.Any(picture => picture is null || !NoteImage.IsValid(picture.Png)) ||
+        if (backup.Images is { } images && (images.Any(picture => picture is null || !BackupPng.IsIntact(picture.Png)) ||
             images.GroupBy(picture => picture.NoteId).Any(group => group.Count() > NoteImage.MaxPerNote)))
             throw new InvalidDataException(L.T("В копии есть повреждённые или слишком большие изображения."));
 
@@ -676,7 +681,7 @@ public sealed class NoteStore : INoteStore, IDisposable
         {
             if (note.PurgedAt != null) continue;
             var id = note.OwnerId == owner && Find(note.Id) == null && !IsPurged(note.Id) ? note.Id : Guid.NewGuid();
-            SaveInternal(note with { Id = id, OwnerId = owner, Revision = 0 });
+            SaveInternal(note with { Id = id, OwnerId = owner, Revision = 0 }, preserveUpdatedAt: true);
             importedNotes.Add(note.Id, id);
             var p = placements[note.Id].FirstOrDefault();
             if (p != null) PutPlacement(p with { NoteId = id,
