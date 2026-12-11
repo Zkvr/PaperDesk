@@ -44,6 +44,16 @@ static partial class UiChecks
         if (args is ["--vlad-motion", var motionFolderPath]) { CheckVladClipMotion(motionFolderPath); return 0; }
         if (args is ["--clip-motion", var inspection]) { CheckClipMotion(inspection); return 0; }
         if (args is ["--badge-write" or "--badge-read" or "--badge-clear", var badgeProfile]) { CheckBadgeRestart(args[0], badgeProfile); return 0; }
+        if (args is ["--trash-grid", var trashFolder]) { CheckTrashGrid(trashFolder); return 0; }
+        if (args is ["--pictures", var pictureFolder]) { CheckPictures(pictureFolder); return 0; }
+        if (args is ["--peel-drop", var peelFolder]) { CheckPeelAndDrop(peelFolder); return 0; }
+        if (args is ["--paper-layout", var layoutFolder])
+        {
+            Directory.CreateDirectory(layoutFolder);
+            using var layoutStore = new NoteStore(Path.Combine(layoutFolder, "layout.db"));
+            CheckPaperLayout(app, layoutFolder, layoutStore, new PaperColorPicker { Width = 208, Height = 68 });
+            return 0;
+        }
         if (englishAppearance || args is ["--appearance", _]) return CheckAppearance(args[1], englishAppearance);
         if (args is ["--paper-bend", var bendFolder]) { CheckPaperBend(bendFolder, captureMotion: true); return 0; }
         if (args is ["--performance", var performanceFolder]) return PerformanceChecks.Run(performanceFolder);
@@ -163,6 +173,13 @@ static partial class UiChecks
         CheckTrashGrid(folder);
         CheckPictures(folder);
         CheckPeelAndDrop(folder);
+        CheckPaperLayout(app, folder, store, picker);
+        Console.WriteLine("WPF checks passed; renders saved");
+        return 0;
+    }
+
+    private static void CheckPaperLayout(Application app, string folder, NoteStore store, PaperColorPicker picker)
+    {
         var longBody=new NoteBodyEditor{Width=270,Height=90,FontSize=17,Text=string.Join('\n',Enumerable.Range(1,20).Select(i=>"Строка "+i))};Layout(longBody);
         var scroller=Descendants(longBody).OfType<ScrollViewer>().First(x=>x.Content is StackPanel);scroller.ScrollToVerticalOffset(9);Layout(longBody);System.Windows.Threading.Dispatcher.CurrentDispatcher.Invoke(()=>{},System.Windows.Threading.DispatcherPriority.Background);Layout(longBody);
         longBody.Height=65;Layout(longBody);System.Windows.Threading.Dispatcher.CurrentDispatcher.Invoke(()=>{},System.Windows.Threading.DispatcherPriority.Background);Layout(longBody);
@@ -370,12 +387,14 @@ static partial class UiChecks
         Require(finished && !crumple.IsPlaying && crumple.Visibility == Visibility.Collapsed && crumpleTime.ElapsedMilliseconds >= 800,
             "The production animation must hold long enough to read as a crumple and let the next sheet appear afterward");
         Console.WriteLine("PASS crumple gathers the actual sheet and completes its lifecycle");
-        Console.WriteLine("WPF checks passed; renders saved");return 0;
     }
 
     private static void CheckTrashGrid(string folder)
     {
-        using var desk = new DeskController(Path.Combine(folder, "trash-grid-" + Guid.NewGuid().ToString("N")));
+        var profile = Directory.CreateDirectory(Path.Combine(folder, "trash-grid-" + Guid.NewGuid().ToString("N"))).FullName;
+        File.WriteAllText(Path.Combine(profile, "settings.json"), Json.Write(new Settings
+            { Hotkey = "", SummonHotkey = "", ClipHotkey = "" }));
+        using var desk = new DeskController(profile);
         for (var i = 0; i < 12; i++)
             desk.Store.Save(new Note { Title = $"Черновик {i + 1}", DeletedAt = DateTimeOffset.UtcNow });
 
