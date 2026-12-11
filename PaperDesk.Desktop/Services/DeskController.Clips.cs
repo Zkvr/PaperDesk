@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Runtime.InteropServices;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using PaperDesk.Desktop.Views;
 using Forms = System.Windows.Forms;
@@ -9,6 +10,7 @@ namespace PaperDesk.Desktop.Services;
 public sealed partial class DeskController
 {
     private bool clipPending;
+    internal (System.Drawing.Rectangle Area, BitmapSource Frame, Action<ScreenClipWindow> Configure)? ClipFixture { get; set; }
 
     internal void CaptureScreenClip(bool quick = false)
     {
@@ -23,8 +25,10 @@ public sealed partial class DeskController
         try
         {
             if (disposed) return;
-            var screen = Forms.Screen.FromPoint(Forms.Cursor.Position).Bounds;
-            var window = new ScreenClipWindow(screen, ScreenClipWindow.Snapshot(screen), Settings.Animations, quick);
+            var fixture = ClipFixture;
+            var screen = fixture?.Area ?? Forms.Screen.FromPoint(Forms.Cursor.Position).Bounds;
+            var window = new ScreenClipWindow(screen, fixture?.Frame ?? ScreenClipWindow.Snapshot(screen), Settings.Animations, quick);
+            fixture?.Configure(window);
             if (window.ShowDialog() == true && window.Png is { } png && !disposed)
                 PlaceClip(png, window.DropBounds, window.LandingDirection);
             else if (window.EncodingFailed)
@@ -44,8 +48,7 @@ public sealed partial class DeskController
         {
             X = bounds.X, Y = bounds.Y, Width = bounds.Width, Height = bounds.Height
         });
-        notesSuppressed = false;
-        ReconcileWindows(animateOpening: false, clipLanding: landingDirection is Vector direction ? (id, direction) : null);
+        ReconcileWindows(animateOpening: false, clipLanding: (id, landingDirection));
         return id;
     }
 

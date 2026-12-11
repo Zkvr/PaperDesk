@@ -363,7 +363,8 @@ public sealed partial class DeskController : IDisposable
 
     private Guid? SurfaceStack(Placement p) => Settings.StackedNotes ? p.StackId : null;
     public Guid? SurfaceStack(Guid noteId) => SurfaceStack(Store.GetPlacement(noteId));
-    internal bool IsOnDesktop(Placement placement) => placement.Visible && !notesSuppressed &&
+    internal bool IsOnDesktop(Placement placement) => placement.Visible &&
+        (!notesSuppressed || (stickies.TryGetValue(placement.NoteId, out var window) && window.IsVisible)) &&
         !(SurfaceStack(placement) is Guid group && minimizedStacks.Contains(group));
     public DesktopStack Stack(Guid id) => Store.GetStack(id) ?? new DesktopStack(id, "", Settings.StackX,
         Settings.StackY, Settings.StackWidth, Settings.StackHeight, id == Guid.Empty ? Settings.StackActiveNoteId : Guid.Empty);
@@ -848,10 +849,12 @@ public sealed partial class DeskController : IDisposable
         stickies.Clear();
     }
     private void ReconcileWindows(Guid? turningStack = null, int turnDirection = 0, bool animateOpening = true,
-        (Guid Id, Vector Direction)? clipLanding = null)
+        (Guid Id, Vector? Direction)? clipLanding = null)
     {
-        if (notesSuppressed || draggedSheet != null) return;
-        var groups = VisibleNotes().ToLookup(row => SurfaceStack(row.Placement), row => row.Note);
+        if (draggedSheet != null || (notesSuppressed && clipLanding == null && stickies.Count == 0)) return;
+        var groups = VisibleNotes()
+            .Where(row => !notesSuppressed || row.Note.Id == clipLanding?.Id || stickies.ContainsKey(row.Note.Id))
+            .ToLookup(row => SurfaceStack(row.Placement), row => row.Note);
         var loose = groups[null].Select(note => note.Id).ToHashSet();
         var groupedNotes = groups.Where(group => group.Key.HasValue)
             .ToDictionary(group => group.Key!.Value, group => OrderStack(group.Key!.Value, group));
@@ -864,7 +867,7 @@ public sealed partial class DeskController : IDisposable
                 || (w.StackId is Guid group ? !groupedNotes.ContainsKey(group) : !loose.Contains(w.NoteId)))
                 w.CloseFromController();
         }
-        minimizedStacks.RemoveWhere(group => !groupedNotes.ContainsKey(group));
+        if (!notesSuppressed) minimizedStacks.RemoveWhere(group => !groupedNotes.ContainsKey(group));
         var currentStacks = stickies.Values.Where(w => w.StackId.HasValue).ToDictionary(w => w.StackId!.Value);
         foreach (var (group, notes) in groupedNotes)
         {
@@ -892,10 +895,10 @@ public sealed partial class DeskController : IDisposable
             if (!stickies.TryGetValue(id, out var window))
             {
                 window = CreateSticky(id, animateOpening);
-                if (clipLanding is { } clip && clip.Id == id)
+                if (clipLanding is { } clip && clip.Id == id && clip.Direction is Vector direction)
                 {
                     window.RaiseForWork();
-                    window.SettleClip(clip.Direction);
+                    window.SettleClip(direction);
                 }
                 window.Show();
             }

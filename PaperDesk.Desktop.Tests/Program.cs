@@ -49,6 +49,9 @@ static partial class UiChecks
         if (args is ["--usability", var usabilityFolder]) return UsabilityChecks.Run(usabilityFolder);
         if (args is ["--projects", var projectsFolder]) { CheckProjects(projectsFolder); return 0; }
         if (args is ["--clips", var clipFolder]) { CheckClips(clipFolder); return 0; }
+        if (args is ["--clip-route", var routeFolder]) { CheckClipRoute(routeFolder); return 0; }
+        if (args is ["--clip-quick", var quickFolder]) { CheckClipQuick(quickFolder); return 0; }
+        if (args is ["--clip-hidden", var hiddenFolder]) { CheckClipWhileHidden(hiddenFolder); return 0; }
         if (args is ["--clip-gesture"]) { CheckClipGesture(); return 0; }
         if (args is ["--windows-shell", var shellFolder]) return WindowsShellChecks.CheckDesktop(shellFolder);
         if (args is ["--tray-exit", var trayFolder]) return WindowsShellChecks.CheckTrayExit(trayFolder);
