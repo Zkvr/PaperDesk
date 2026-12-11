@@ -472,7 +472,7 @@ public sealed class NoteStore : INoteStore, IDisposable
 
     public Guid CreateClip(byte[] png, Placement placement)
     {
-        if (!NoteImage.IsValid(png)) throw new InvalidDataException("Invalid clip image.");
+        if (!BackupPng.IsIntact(png)) throw new InvalidDataException("Invalid clip image.");
         var note = new Note { IsClip = true };
         lock (gate)
         {
@@ -488,7 +488,7 @@ public sealed class NoteStore : INoteStore, IDisposable
 
     public bool AddImages(Guid noteId, IReadOnlyList<byte[]> pictures, NoteImageLayout? position = null)
     {
-        if (pictures.Count == 0 || pictures.Any(png => !NoteImage.IsValid(png))) return false;
+        if (pictures.Count == 0 || pictures.Any(png => !BackupPng.IsIntact(png))) return false;
         lock (gate)
         {
             if (Find(noteId)?.Note is not { ArchivedAt: null, DeletedAt: null } ||
@@ -685,7 +685,8 @@ public sealed class NoteStore : INoteStore, IDisposable
         var sourceIds = backup.Notes.Select(note => note.Id).ToHashSet();
         if (sourceIds.Count != backup.Notes.Count)
             throw new InvalidDataException(L.T("Неподдерживаемый формат резервной копии"));
-        if (backup.Images is { } images && (images.Any(picture => picture is null || !BackupPng.IsIntact(picture.Png)) ||
+        if (backup.Images is { } images && (images.Any(picture =>
+                picture is null || !sourceIds.Contains(picture.NoteId) || !BackupPng.IsIntact(picture.Png)) ||
             images.GroupBy(picture => picture.NoteId).Any(group => group.Count() > NoteImage.MaxPerNote)))
             throw new InvalidDataException(L.T("В копии есть повреждённые или слишком большие изображения."));
 

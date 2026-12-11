@@ -27,6 +27,30 @@ var tests = new (string Name, Action Run)[]
         Equal(1, store.Import(Json.Write(backup)));
         Equal(true, png.SequenceEqual(store.ReadImage(clip.Id, store.ImageIds(clip.Id).Single())!));
     })),
+    ("A truncated PNG cannot become a clip", () => WithStore(store => {
+        Throws<InvalidDataException>(() => store.CreateClip(TestPng()[..45], new Placement()));
+        Equal(0, store.All().Count);
+        Equal(0, store.Pending().Count);
+    })),
+    ("A damaged attachment rejects the entire image batch", () => WithStore(store => {
+        var note = new Note();
+        store.Save(note);
+        var png = TestPng();
+        Equal(false, store.AddImages(note.Id, [png, png[..45]]));
+        Equal(0, store.ImageIds(note.Id).Count);
+        Equal(true, store.AddImages(note.Id, [png]));
+        Equal(1, store.Import(store.Export()));
+    })),
+    ("Restoring a clip cannot silently discard an orphaned attachment", () => WithStore(store => {
+        var id = store.CreateClip(TestPng(), new Placement());
+        store.SaveText(id, null, "Caption", "", "");
+        var backup = Json.Read<Backup>(store.Export());
+        var orphan = backup.Images!.Single() with { NoteId = Guid.NewGuid() };
+        Throws<InvalidDataException>(() => store.Import(Json.Write(backup with { Images = [orphan] })));
+        Equal(id, store.All().Single().Note.Id);
+        Equal("Caption", store.Find(id)!.Note.Body);
+        Equal(1, store.ImageIds(id).Count);
+    })),
     ("Duplicating a clip keeps its image face and caption", () => WithStore(store => {
         var png = TestPng();
         var id = store.CreateClip(png, new Placement());
