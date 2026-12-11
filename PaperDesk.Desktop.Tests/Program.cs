@@ -40,6 +40,10 @@ static partial class UiChecks
                 System.Globalization.CultureInfo.GetCultureInfo("en-US");
         var app=new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         app.Resources.MergedDictionaries.Add(new ResourceDictionary { Source=new Uri("pack://application:,,,/PaperDesk;component/Controls/Theme.xaml") });
+        if (args is ["--vlad-drag", var dragFolder]) return VladDragChecks.Run(dragFolder);
+        if (args is ["--vlad-motion", var motionFolderPath]) { CheckVladClipMotion(motionFolderPath); return 0; }
+        if (args is ["--clip-motion", var inspection]) { CheckClipMotion(inspection); return 0; }
+        if (args is ["--badge-write" or "--badge-read" or "--badge-clear", var badgeProfile]) { CheckBadgeRestart(args[0], badgeProfile); return 0; }
         if (englishAppearance || args is ["--appearance", _]) return CheckAppearance(args[1], englishAppearance);
         if (args is ["--paper-bend", var bendFolder]) { CheckPaperBend(bendFolder, captureMotion: true); return 0; }
         if (args is ["--performance", var performanceFolder]) return PerformanceChecks.Run(performanceFolder);

@@ -37,6 +37,18 @@
               ToolTip="{paper:T Text='Открыть вырезку крупнее'}" AutomationProperties.Name="{paper:T Text='Открыть вырезку крупнее'}">
         <Image x:Name="ClipFace" Stretch="Uniform" AutomationProperties.Name="{paper:T Text='Снимок вырезки'}"/>
       </Button>
+      <Button x:Name="ClipCaptionBadge" Style="{StaticResource PaperButton}" Padding="0" Click="FlipClipClick" Cursor="Hand" Grid.Row="1" Grid.RowSpan="2" Width="18" Height="24"
+             HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,3,7,0" Visibility="Collapsed"
+             ToolTip="{paper:T Text='На обороте есть текст — открыть'}" AutomationProperties.Name="{paper:T Text='На обороте есть текст — открыть'}">
+        <Image><Image.Source><DrawingImage><DrawingImage.Drawing><DrawingGroup>
+          <GeometryDrawing Geometry="M 5,15 L 11,4 C 14,-1 21,3 18,8 L 10,22 C 6,29 -3,24 1,17 L 9,3">
+            <GeometryDrawing.Pen><Pen Brush="#FFF8DE" Thickness="3.6" StartLineCap="Round" EndLineCap="Round"/></GeometryDrawing.Pen>
+          </GeometryDrawing>
+          <GeometryDrawing Geometry="M 5,15 L 11,4 C 14,-1 21,3 18,8 L 10,22 C 6,29 -3,24 1,17 L 9,3">
+            <GeometryDrawing.Pen><Pen Brush="#514B40" Thickness="1.7" StartLineCap="Round" EndLineCap="Round"/></GeometryDrawing.Pen>
+          </GeometryDrawing>
+        </DrawingGroup></DrawingImage.Drawing></DrawingImage></Image.Source></Image>
+      </Button>
       <Grid x:Name="StackNavigation" Grid.Row="3" Visibility="Collapsed" Margin="0,8,0,0"><Grid.ColumnDefinitions><ColumnDefinition Width="34"/><ColumnDefinition Width="*"/><ColumnDefinition Width="34"/></Grid.ColumnDefinitions><Button x:Name="PreviousSheet" Style="{StaticResource PaperButton}" Content="‹" FontSize="24" Padding="5,0" Click="PreviousStackClick" ToolTip="{paper:T Text='Предыдущий листик (Ctrl+PageUp)'}" AutomationProperties.Name="{paper:T Text='Предыдущий листик'}"/><Button x:Name="StackLabel" Grid.Column="1" Style="{StaticResource PaperButton}" FontSize="13" Padding="3,4" Click="StackMenuClick" ToolTip="{paper:T Text='Выбрать листик из стопки'}"/><Button x:Name="NextSheet" Style="{StaticResource PaperButton}" Grid.Column="2" Content="›" FontSize="24" Padding="5,0" Click="NextStackClick" ToolTip="{paper:T Text='Следующий листик (Ctrl+PageDown)'}" AutomationProperties.Name="{paper:T Text='Следующий листик'}"/></Grid>
     </Grid>
       <Border x:Name="PeelHandle" Height="12" Margin="12,0,36,0" VerticalAlignment="Bottom" Background="Transparent" Cursor="Hand" ToolTip="{paper:T Text='Потяните нижний край, чтобы оторвать листик'}" AutomationProperties.Name="{paper:T Text='Оторвать листик'}">

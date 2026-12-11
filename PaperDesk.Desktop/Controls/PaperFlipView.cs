@@ -16,7 +16,7 @@ public sealed class PaperFlipView : Decorator
         IsHitTestVisible = false;
     }
 
-    internal bool Play(FrameworkElement face, Action turnOver, Action finished)
+    internal bool Play(FrameworkElement face, Action turnOver, Action finished, bool reverse)
     {
         face.UpdateLayout();
         var size = face.RenderSize;
@@ -26,7 +26,7 @@ public sealed class PaperFlipView : Decorator
         turnOver();
         face.UpdateLayout();
         var back = Snapshot(face, size);
-        var turn = new AxisAngleRotation3D(new Vector3D(0, 1, 0), 0);
+        var turn = new AxisAngleRotation3D(new Vector3D(0, reverse ? -1 : 1, 0), 0);
         var sheet = new Model3DGroup { Transform = new RotateTransform3D(turn) };
         sheet.Children.Add(Side(size, front, reverse: false));
         sheet.Children.Add(Side(size, back, reverse: true));
@@ -44,9 +44,10 @@ public sealed class PaperFlipView : Decorator
         Child = viewport;
         rotation = turn;
         Visibility = Visibility.Visible;
-        var motion = new DoubleAnimation(0, 180, TimeSpan.FromMilliseconds(360))
+        var motion = new DoubleAnimation(0, 180, TimeSpan.FromMilliseconds(420))
         {
-            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseInOut }
+            AccelerationRatio = .22,
+            DecelerationRatio = .22
         };
         motion.Completed += (_, _) =>
         {

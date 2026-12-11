@@ -149,6 +149,7 @@ public partial class StickyWindow : Window
         var body = draft?.Body ?? row.Note.Body;
         if (TitleBox.Text != title) TitleBox.Text = title;
         if (BodyBox.Text != body) { var caret = BodyBox.CaretIndex; BodyBox.Text = body; BodyBox.CaretIndex = Math.Min(caret, BodyBox.Text.Length); }
+        UpdateCaptionClip();
         var editable = row.Note is { ArchivedAt: null, DeletedAt: null };
         Pictures.Bind(desk.Store, ClipFace.Source == null ? id : null, editable && ClipFace.Source == null);
         if (ClipFace.Source != null) BodyBox.UseNativeForCurrentNote();
@@ -221,6 +222,23 @@ public partial class StickyWindow : Window
         System.Windows.Automation.AutomationProperties.SetName(ClipFlipButton, label);
     }
 
+    private static readonly System.Text.RegularExpressions.Regex EditorTags = new(
+        @"</?(?:p|div|br|span|b|strong|em|i|u|s|h[1-6]|ul|ol|li|blockquote|pre|code|table|tbody|tr|th|td)(?:\s+(?:[^>""']|""[^""]*""|'[^']*')*)?\s*/?>",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant | System.Text.RegularExpressions.RegexOptions.NonBacktracking);
+
+    private void UpdateCaptionClip()
+    {
+        ClipCaptionBadge.Visibility = ClipFace.Source != null && !clipBack && HasCaption(BodyBox.Text)
+            ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private static bool HasCaption(string body)
+    {
+        var text = body.Contains('<') ? EditorTags.Replace(body, "") : body;
+        if (text.Contains('&')) text = System.Net.WebUtility.HtmlDecode(text);
+        return text.Any(c => !char.IsWhiteSpace(c) && c is not ('\u200B' or '\uFEFF' or '\u00AD' or '\u2060'));
+    }
+
     private void OpenClipClick(object sender, RoutedEventArgs e)
     {
         if (ClipFace.Source is System.Windows.Media.Imaging.BitmapSource bitmap) Pictures.OpenViewer(bitmap);
@@ -231,7 +249,7 @@ public partial class StickyWindow : Window
         if (ClipFace.Source == null || ClipTurn.IsRunning || dragging || IsCrumpling) return;
         if (clipBack) { BodyBox.EndEdit(); Flush(); }
         ResetPaperMotion();
-        if (MotionEnabled && ClipTurn.Play(Paper, TurnOver, () => { StopClipTurn(); FocusEditor(); }))
+        if (MotionEnabled && ClipTurn.Play(Paper, TurnOver, () => { StopClipTurn(); FocusEditor(); }, reverse: clipBack))
         {
             FlatFace.Opacity = 0;
             FlatFace.IsHitTestVisible = false;
@@ -244,6 +262,7 @@ public partial class StickyWindow : Window
         {
             clipBack = !clipBack;
             ShowClipSide();
+            UpdateCaptionClip();
         }
     }
 
@@ -260,7 +279,12 @@ public partial class StickyWindow : Window
         if (ClipPreviewButton.Visibility == Visibility.Visible) ClipFlipButton.Focus();
         else BodyBox.FocusForInput();
     });
-    private void TextEdited(object sender, TextChangedEventArgs e) { if (!loading) Flush(); }
+    private void TextEdited(object sender, TextChangedEventArgs e)
+    {
+        if (loading) return;
+        UpdateCaptionClip();
+        Flush();
+    }
     public void Flush()
     {
         if (loading || displayedNoteId != NoteId) return;
@@ -335,7 +359,7 @@ public partial class StickyWindow : Window
     private bool MotionEnabled => desk.Settings.Animations && SystemParameters.ClientAreaAnimation;
 
     private Window? landing;
-    private readonly TranslateTransform clipOffset = new();
+    private readonly MatrixTransform clipLandingTransform = new();
     private bool settlingClip;
     internal PaperPose CurrentPaperPose { get; private set; }
 
@@ -344,8 +368,18 @@ public partial class StickyWindow : Window
         if (!MotionEnabled || ClipFace.Source == null) return;
         if (direction.Length > 0) direction.Normalize();
         settlingClip = true;
-        SheetFrame.RenderTransform = clipOffset;
-        dragResponse.Land(new PaperPose(new Point(.72, .78), direction * -.24, .38, default, default));
+        SheetFrame.RenderTransformOrigin = new Point(.5, .5);
+        SheetFrame.RenderTransform = clipLandingTransform;
+        var start = new PaperPose(new Point(.72, .78), direction * -.24, .38, default, default);
+        PaintFlex(start);
+        ContentRendered += BeginLanding;
+
+        void BeginLanding(object? sender, EventArgs e)
+        {
+            ContentRendered -= BeginLanding;
+            if (settlingClip && MotionEnabled) dragResponse.Land(start);
+            else if (settlingClip) PaintFlex(PaperPose.Flat);
+        }
     }
 
     internal void SettleOnStack(Guid previous, Rect from, PaperPose pose)
@@ -401,14 +435,15 @@ public partial class StickyWindow : Window
         UpdateOutline();
         desk.BeginSheetDrag(this, peeling);
         ResetPaperMotion();
-        if (peeling && MotionEnabled && dragging && IsVisible)
+        var looseNote = StackId == null && clipImageId == null;
+        if ((peeling || looseNote) && MotionEnabled && dragging && IsVisible)
         {
-            projectingPeel = true;
+            projectingPeel = peeling;
             Paper.UpdateLayout();
             var anchor = grip is Point point
                 ? new Point(Math.Clamp(point.X / Math.Max(1, Paper.ActualWidth), 0, 1), Math.Clamp(point.Y / Math.Max(1, Paper.ActualHeight), 0, 1))
-                : new Point(.5, .96);
-            dragResponse.Grab(anchor, true);
+                : new Point(.5, peeling ? .96 : .07);
+            dragResponse.Grab(anchor, peeling);
         }
     }
 
@@ -509,8 +544,9 @@ public partial class StickyWindow : Window
             }
             else
             {
-                clipOffset.X = Math.Clamp(flex.X * 18, -4, 4);
-                clipOffset.Y = Math.Clamp(flex.Y * 18, -4, 4);
+                var scale = 1 - peel * .18;
+                clipLandingTransform.Matrix = new Matrix(scale, 0, 0, scale,
+                    Math.Clamp(flex.X * 18, -4, 4), Math.Clamp(flex.Y * 18, -4, 4) - peel * 16);
             }
         }
         if (projectingPeel && (peel > .002 || strength > .002) && Paper.ActualWidth > 0 && Paper.ActualHeight > 0)
