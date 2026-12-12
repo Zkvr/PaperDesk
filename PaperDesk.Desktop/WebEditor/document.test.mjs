@@ -10,6 +10,17 @@ const codec = createDocumentCodec('test-session')
 const schema = getSchema(codec.extensions)
 const picture = { id, anchor: 1, mode: 'inline', x: .18, y: .14, width: .6 }
 
+test('very long plain text retains every character even when the Markdown lexer exhausts its stack', () => {
+  const text = 'x'.repeat(14 * 1024 * 1024 - 1)
+  const document = codec.read(text, [])
+  schema.nodeFromJSON(document).check()
+  assert.equal(codec.write(document, []).body === text, true)
+  const lines = Array(14 * 1024).fill('x'.repeat(1023)).join('\n')
+  const split = codec.read(lines, [])
+  schema.nodeFromJSON(split).check()
+  assert.equal(codec.write(split, []).body === lines, true)
+})
+
 test('inherited event handlers cannot become editor DOM attributes', () => {
   const input = JSON.parse('{"__proto__":{"onerror":"qa-canary","src":"x-qa:canary"},"class":"paper"}')
   const attributes = mergeAttributes(input)

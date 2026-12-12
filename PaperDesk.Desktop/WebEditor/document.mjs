@@ -67,6 +67,7 @@ export function createDocumentCodec(nonce) {
   const marker = 'PDIMG-' + nonce + '-'
   const pictureToken = new RegExp('^' + marker + '([0-9a-f-]{36})[ \\t]*(?:\\n|$)', 'i')
   const layouts = new Map()
+  let recoveredPlainText = false
   const image = Image.extend({
     markdownTokenName: 'paperPicture',
     markdownTokenizer: {
@@ -127,10 +128,26 @@ export function createDocumentCodec(nonce) {
   }
 
   function read(source, pictures) {
+    recoveredPlainText = false
     const body = legacyTasks(source.replace(/\r\n?/g, '\n'))
     layouts.clear()
     for (const picture of pictures) if (validId.test(picture.id)) layouts.set(picture.id, picture)
-    if (!layouts.size) return markdown.parse(body)
+    if (!layouts.size) {
+      try { return markdown.parse(body) }
+      catch (error) {
+        // Marked can exhaust its regexp stack on multi-megabyte runs of plain text.
+        // Only reconstruct lines with no possible Markdown syntax or task markers.
+        if (!(error instanceof RangeError) || /[^\p{L}\p{N} \n]/u.test(body)) throw error
+        const content = []
+        for (const line of body.split('\n')) {
+          if (!line || line.trim() !== line) throw error
+          if (content.length) content.push({ type: 'hardBreak' })
+          content.push({ type: 'text', text: line })
+        }
+        recoveredPlainText = true
+        return { type: 'doc', content: [{ type: 'paragraph', content }] }
+      }
+    }
     const starts = [0]
     for (let at = body.indexOf('\n'); at >= 0; at = body.indexOf('\n', at + 1)) starts.push(at + 1)
     const boundaries = [0]
@@ -159,6 +176,13 @@ export function createDocumentCodec(nonce) {
   }
 
   function write(document, pictures) {
+    // Markdown serialization would add two trailing spaces to each recovered line.
+    const paragraph = document.content?.[0]
+    if (recoveredPlainText && !pictures.length && document.content?.length === 1 &&
+        paragraph.type === 'paragraph' && paragraph.content?.every(node =>
+          node.type === 'hardBreak' || (node.type === 'text' && !node.marks?.length))) {
+      return { body: paragraph.content.map(node => node.type === 'hardBreak' ? '\n' : node.text).join(''), images: [] }
+    }
     const known = new Map(pictures.map(layout => [layout.id, layout]))
     const active = new Map()
     function find(node) {

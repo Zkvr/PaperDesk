@@ -121,6 +121,18 @@ function load(message) {
     }
     if (selection > 0) editor.commands.setTextSelection(Math.min(selection, editor.state.doc.content.size))
     if (!same) window.scrollTo(0, 0)
+  } catch (error) {
+    // A failed load must never leave the previous document editable under a new revision.
+    readOnly = true
+    scope = undefined
+    allowedImages.clear()
+    editor.setEditable(false, false)
+    editor.commands.clearContent(false)
+    sizeWarning.textContent = message.russian
+      ? 'Не удалось открыть текст. Исходная заметка сохранена. Откройте её в простом редакторе.'
+      : 'Could not open this text. The original note is unchanged. Open it in the plain editor.'
+    sizeWarning.hidden = false
+    console.error('Document load failed', error.name)
   } finally { loading = false }
 }
 

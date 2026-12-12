@@ -23,14 +23,16 @@ static class WebEditorChecks
 {
     public static int RunLarge(string folder) => RunOnDispatcher(async () =>
     {
-        foreach (int mib in new[] { 1, 14 })
+        foreach (var (mib, plain) in new[] { (1, false), (14, false), (14, true) })
         {
             var profile = Path.Combine(folder, Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(profile);
             var file = Path.Combine(profile, "import.txt");
-            var code = string.Join('\n', Enumerable.Repeat(new string('x', 1023), mib * 1024 - 1));
-            var previous = "Title\n\n```\n" + code + "\n```";
-            var expected = "Z" + previous;
+            var code = plain ? new string('x', mib * 1024 * 1024) :
+                string.Join('\n', Enumerable.Repeat(new string('x', 1023), mib * 1024 - 1));
+            var previous = plain ? code : "Title\n\n```\n" + code + "\n```";
+            var at = plain ? previous.Length / 2 : 0;
+            var expected = previous.Insert(at, "Z");
             File.WriteAllText(file, previous);
             Guid id;
             using (var desk = new DeskController(profile))
@@ -56,11 +58,12 @@ static class WebEditorChecks
                         var json = e.WebMessageAsJson;
                         if (json.Length > previous.Length) reply.TrySetResult(json.Length);
                     };
-                    await Until(async () => await Eval(host, "document.querySelector('.tiptap code')?.textContent.length") == code.Length.ToString(), "loaded browser document");
+                    var selector = plain ? ".tiptap p" : ".tiptap code";
+                    await Until(async () => await Eval(host, $"document.querySelector('{selector}')?.textContent.length") == code.Length.ToString(), "loaded browser document");
                     Console.WriteLine($"Ready {mib} MiB in WebView2 {bridge.Environment.BrowserVersionString}");
-                    await Eval(host, "(()=>{const p=document.querySelector('.tiptap'); p.focus(); getSelection().collapse(p.querySelector('p').firstChild,0)})()");
+                    await Eval(host, $"(()=>{{const p=document.querySelector('.tiptap'); p.focus(); getSelection().collapse(p.querySelector('p').firstChild,{at})}})()");
                     await bridge.CallDevToolsProtocolMethodAsync("Input.insertText", "{\"text\":\"Z\"}");
-                    await Until(async () => await Eval(host, "document.querySelector('.tiptap').textContent.startsWith('Z')") == "true", "renderer edit visible");
+                    await Until(async () => await Eval(host, $"document.querySelector('.tiptap').textContent[{at}]==='Z'") == "true", "renderer edit visible");
                     int size = await reply.Task.WaitAsync(TimeSpan.FromSeconds(25));
                     await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
                     Require(desk.Store.Find(id)!.Note.Body == expected, $"WebView2 edit lost at {size} characters");
