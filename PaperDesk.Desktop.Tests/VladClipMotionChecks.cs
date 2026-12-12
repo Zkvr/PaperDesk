@@ -13,6 +13,16 @@ static partial class UiChecks
 {
     private static void CheckVladClipMotion(string output)
     {
+        var mesh = PaperFlipView.CurvedSheet(new Size(400, 240));
+        var points = mesh.Positions;
+        Require(mesh.IsFrozen && points.Max(p => p.Z) is > 20 and < 40 &&
+            Math.Abs(points[0].Z) < .001 && Math.Abs(points[^1].Z) < .001 &&
+            mesh.TextureCoordinates.Count == points.Count && mesh.TriangleIndices.Count == (points.Count - 2) * 3,
+            "The turning sheet must keep both edges, a shallow spine and continuous UV coverage.");
+        var arc = 0d;
+        for (int i = 2; i < points.Count; i += 2) arc += (points[i] - points[i - 2]).Length;
+        Require(arc is > 400 and < 408, "The bow must not stretch paper by more than two percent.");
+        Console.WriteLine(FormattableString.Invariant($"PASS turning sheet arc={arc:F2} for width 400"));
         Directory.CreateDirectory(output);
         var profile = Directory.CreateDirectory(Path.Combine(output, "profile-" + Guid.NewGuid().ToString("N"))).FullName;
         File.WriteAllText(Path.Combine(profile, "settings.json"), "{\"WelcomePending\":false,\"DesktopLayer\":false}");
@@ -73,6 +83,17 @@ static partial class UiChecks
                 "Intermediate flip angles must progress toward the selected face");
             if (enabled)
             {
+                foreach (var sample in active)
+                {
+                    var frame = sample.Frame;
+                    var edge = new byte[frame.PixelWidth * 4];
+                    foreach (var y in new[] { 0, frame.PixelHeight - 1 })
+                    {
+                        frame.CopyPixels(new Int32Rect(0, y, frame.PixelWidth, 1), edge, edge.Length, 0);
+                        for (var x = 3; x < edge.Length; x += 4)
+                            Require(edge[x] <= 225, "The turning sheet must not clip at the top or bottom of its window.");
+                    }
+                }
                 double CrossingTime(double angle)
                 {
                     var pair = samples.Zip(samples.Skip(1)).First(p => p.First.Value < angle && p.Second.Value >= angle);
