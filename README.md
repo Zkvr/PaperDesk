@@ -3,13 +3,13 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Zkvr/PaperDesk/releases/download/v0.11.0-preview.1/PaperDesk-Setup-win-x64.exe"><img src="media/install.png" width="42%" alt="Install PaperDesk for Windows x64"></a>
+  <a href="https://github.com/Zkvr/PaperDesk/releases/download/v0.11.0-preview.1/PaperDesk-Setup-win-x64.exe"><img src="media/install.png" width="46%" alt="Install PaperDesk for Windows x64"></a>
   &nbsp;
-  <a href="https://github.com/Zkvr/PaperDesk/releases/download/v0.11.0-preview.1/PaperDesk-Portable-win-x64.zip"><img src="media/portable.png" width="42%" alt="Get the portable ZIP for Windows x64"></a>
+  <a href="https://github.com/Zkvr/PaperDesk/releases/download/v0.11.0-preview.1/PaperDesk-Portable-win-x64.zip"><img src="media/portable.png" width="46%" alt="Get the portable ZIP for Windows x64"></a>
 </p>
 
 <p align="center">
-  <strong>Windows 10 &amp; 11 · x64</strong> &nbsp; / &nbsp; <a href="https://github.com/Zkvr/PaperDesk/releases/tag/v0.11.0-preview.1">0.11.0 preview 1</a> &nbsp; / &nbsp; <a href="https://github.com/Zkvr/PaperDesk/releases/download/v0.11.0-preview.1/SHA256SUMS.txt">SHA-256</a>
+  <strong>Windows x64</strong> · <a href="https://github.com/Zkvr/PaperDesk/releases/tag/v0.11.0-preview.1">0.11 preview</a> · <a href="https://github.com/Zkvr/PaperDesk/releases/download/v0.11.0-preview.1/SHA256SUMS.txt">SHA-256</a>
 </p>
 
 ## Write on the back of a screenshot
