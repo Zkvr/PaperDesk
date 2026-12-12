@@ -1,94 +1,82 @@
 <p align="center">
-  <img src="media/paperdesk-river.png" alt="PaperDesk — Notes and clippings for Windows. A river photo on yellow paper overlaps a mint green note." width="100%">
+  <img src="media/hero.gif" width="100%" alt="PaperDesk · Sticky notes for Windows. Capture a screen region, turn the paper over to read a caption and find it again by its thumbnail. Works offline without an account.">
 </p>
 
 <p align="center">
-  <a href="#start-writing"><strong>Download for Windows</strong></a>
-  &nbsp;·&nbsp; <a href="https://github.com/Zkvr/PaperDesk/releases/download/v0.11.0-preview.1/PaperDesk-0.11.mp4">Full tour · MP4 · 27s</a>
-  &nbsp;·&nbsp; <a href="https://github.com/Zkvr/PaperDesk/releases/tag/v0.11.0-preview.1">Release notes</a>
-</p>
-
-Keep notes, checklists, and screen clips on your Windows desktop. Group them into project stacks or leave a single reminder in view. PaperDesk works offline without an account.
-
-## New in 0.11 · Screen clips
-
-Press **Ctrl+Alt+S**, draw a rectangle, and release. The part of the screen you selected lands on your desktop as a sheet of paper. Flip it over to add a caption. The image stays visible on its card in the manager.
-
-<p align="center">
-  <a href="https://github.com/Zkvr/PaperDesk/releases/download/v0.11.0-preview.1/PaperDesk-0.11.mp4"><img src="media/river-walk.gif" width="520" alt="A river view becomes a desktop clip. It turns over to reveal a meeting reminder, then appears in the manager."></a>
+  <a href="https://github.com/Zkvr/PaperDesk/releases/download/v0.11.0-preview.1/PaperDesk-Setup-win-x64.exe"><img src="media/install.png" width="42%" alt="Install PaperDesk for Windows x64"></a>
+  &nbsp;
+  <a href="https://github.com/Zkvr/PaperDesk/releases/download/v0.11.0-preview.1/PaperDesk-Portable-win-x64.zip"><img src="media/portable.png" width="42%" alt="Get the portable ZIP for Windows x64"></a>
 </p>
 
 <p align="center">
-  <strong>Short videos</strong> &nbsp;·&nbsp; <a href="https://github.com/Zkvr/PaperDesk/releases/download/v0.11.0-preview.1/01-Screen-Clips.mp4">Capture</a> &nbsp;·&nbsp; <a href="https://github.com/Zkvr/PaperDesk/releases/download/v0.11.0-preview.1/02-Captions.mp4">Flip and caption</a> &nbsp;·&nbsp; <a href="https://github.com/Zkvr/PaperDesk/releases/download/v0.11.0-preview.1/03-Image-Previews.mp4">Image previews</a>
+  <strong>Windows 10 &amp; 11 · x64</strong> &nbsp; / &nbsp; <a href="https://github.com/Zkvr/PaperDesk/releases/tag/v0.11.0-preview.1">0.11.0 preview 1</a> &nbsp; / &nbsp; <a href="https://github.com/Zkvr/PaperDesk/releases/download/v0.11.0-preview.1/SHA256SUMS.txt">SHA-256</a>
 </p>
 
-## From the manager to the desktop
+## Write on the back of a screenshot
 
-Pick up a note card in the manager, drag it onto an open spot on the Windows desktop, and let go.
+Press <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>S</kbd> and draw a rectangle. When you let go, the image lands on your desktop. Flip it over to jot down a meeting time, a source or a question. You can still spot the image in the manager.
 
-<img src="media/move-to-desktop.gif" width="544" alt="The cursor drags a checklist from the manager onto the desktop.">
+Want to choose where it lands? Pick **Capture a clip…** from the tray, then drag the cutout into place.
 
-## Desktop notes and stacks
+## A stack for each project
 
-### Put a sheet on top
+![Drag a card out of the manager, drop it on a stack, peel it away and crumple the top sheet into Trash.](media/stacks.gif)
 
-Use the upper grip to move a note. Drop it over another note or stack. The incoming sheet becomes **1 of 3** here, with the previous top sheet directly below.
+Grab the dotted grip and drop one sheet on another. Pull a sheet free by its top edge. Send it to **Trash** and the one beneath comes into view.
 
-<img src="media/place-on-stack.gif" width="544" alt="The yellow checklist lands above two sheets in Fieldwork.">
+Give a stack a name and choose **Attach file or link…** below the editor. Next time, open **Projects** to bring back the file and the last sheet you used together.
 
-### Peel and move a sheet
+## Pick a look for each note
 
-A short sideways tug bends the corner while the top holds. Pull back toward the top edge to free the sheet, then carry it straight to the other stack.
+![The Ocean theme with notes in four colors and the paper appearance controls for texture, corners, shadow, transparency and size.](media/workspace.png)
 
-<img src="media/peel-and-transfer.gif" width="544" alt="The cursor tries a sideways tug, peels the yellow note free, and lays it on top of the Weekend stack.">
+Click the **color dot** to adjust the texture, corners and shadow of a single sheet. Choose **Graphite**, **Ocean** or **Clay** in Settings → Appearance to change the whole app.
 
-### Discard the top sheet
+Write checklists and tables, paste a picture and wrap text around it. In the manager, search by title or text, pin favorites and move several notes into a stack.
 
-Click the trash icon. The upper note crumples, revealing the note just beneath it.
+### Shortcuts
 
-<img src="media/discard-top-sheet.gif" width="544" alt="The yellow checklist crumples, revealing Weekend ideas.">
-
-## Themes and paper
-
-Switch between Graphite, Ocean, and Clay in **Settings → Appearance**. The theme applies immediately to the manager, settings, help, and tray menu.
-
-![PaperDesk manager in the Ocean theme with pastel paper cards and a checklist.](media/manager-ocean.png)
-
-Click the color dot on a sheet to choose its color, texture, corners, shadow, transparency, and size.
-
-<p align="center">
-  <img src="media/paper-appearance.png" width="520" alt="A compact desktop note with the paper appearance panel open.">
-</p>
-
-## Write and organize
-
-- Edit checklists, tables, and spoilers on the paper. Paste or drag in an image and choose inline, wrap, or overlay placement.
-- Find a note with **Ctrl+F** and open it with **Enter**. Keep favorites at the top and move several notes into a stack together.
-- Export notes, images, and desktop stacks to a JSON backup you can restore on another PC.
-
-## Project files
-
-Select a note from a named stack and choose **Attach file or link…** below the editor. The **Projects** menu can reopen that file or link and return to the last sheet in its stack. The **Help → Projects** tab has examples to try.
-
-## Start writing
-
-PaperDesk runs on Windows 10 build 19041 or newer and Windows 11 (x64). Both packages include .NET. The app follows the Windows display language for English and Russian.
-
-| Download | Open |
+| Action | Keys |
 | --- | --- |
-| [Installer](https://github.com/Zkvr/PaperDesk/releases/download/v0.11.0-preview.1/PaperDesk-Setup-win-x64.exe) | Run setup to add PaperDesk to Windows. |
-| [Portable ZIP](https://github.com/Zkvr/PaperDesk/releases/download/v0.11.0-preview.1/PaperDesk-Portable-win-x64.zip) | Extract to a writable folder and open `PaperDesk.exe`. |
+| Write a new note | <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>N</kbd> |
+| Clip part of the screen | <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>S</kbd> |
+| Bring notes forward | <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>Space</kbd> |
+| Find and open a note | <kbd>Ctrl</kbd> + <kbd>F</kbd>, then <kbd>Enter</kbd> |
+| Open the manager’s shortcut guide | <kbd>F1</kbd> |
 
-Use **Ctrl+Alt+N** for a new desktop note and **Ctrl+Alt+Space** to bring your notes forward. Press **F1** in the manager for shortcuts and stack gestures.
+## Getting started
 
-[Installation and backups](docs/USER-GUIDE.md) · [SHA-256 checksums](https://github.com/Zkvr/PaperDesk/releases/download/v0.11.0-preview.1/SHA256SUMS.txt) · [Changelog](CHANGELOG.md)
+Run the installer or extract the entire portable ZIP to a writable folder and open `PaperDesk.exe`. Both packages include .NET and run on Windows 10 build 19041 or newer. The interface follows your Windows language in English or Russian.
 
-## Build from source
+This preview is unsigned. Before updating, export a JSON backup and exit PaperDesk from the tray.
 
-On Windows, install the .NET SDK specified in `global.json` and run `dotnet build PaperDesk.sln -c Release`. To run the built app, use `dotnet run --project PaperDesk.Desktop -c Release`.
+<details>
+<summary><strong>Where your notes live</strong></summary>
 
-The Windows editor uses Tiptap and ProseMirror inside Microsoft Edge WebView2. The editor bundle ships with the application and works offline. On PCs without the WebView2 Runtime, PaperDesk opens the built-in Windows editor. To rebuild the editor bundle after changing it, run `npm ci` and `npm run build` in `PaperDesk.Desktop/WebEditor`.
+The installed app stores notes in `%LOCALAPPDATA%\PaperDesk\data`. The portable app uses the `data` folder next to `PaperDesk.exe`. Both work offline without an account.
+
+A JSON backup includes notes, images and desktop stacks. To move settings too, close PaperDesk and copy the whole data folder. See the [backup and restore guide](docs/USER-GUIDE.md).
+
+</details>
+
+<details>
+<summary><strong>Build PaperDesk on Windows</strong></summary>
+
+Install the .NET SDK pinned in [global.json](global.json), then run
+
+```powershell
+dotnet build PaperDesk.sln -c Release
+dotnet run --project PaperDesk.Desktop -c Release
+```
+
+The bundled editor runs Tiptap and ProseMirror inside Microsoft Edge WebView2. PaperDesk opens its built-in Windows editor if the runtime is missing. To rebuild the offline editor bundle, run `npm ci` and `npm run build` inside `PaperDesk.Desktop/WebEditor`.
 
 [Packaging and release process](docs/RELEASING.md)
 
-Made by [Zkvr](https://github.com/Zkvr).
+</details>
+
+---
+
+<p align="center">
+  <a href="docs/USER-GUIDE.md">User guide</a> &nbsp; · &nbsp; <a href="CHANGELOG.md">Changelog</a> &nbsp; · &nbsp; Made by <a href="https://github.com/Zkvr">Zkvr</a>
+</p>
