@@ -86,9 +86,15 @@ static class PerformanceChecks
         return 0;
     }
 
-    public static int MeasureLanding()
+    public static int MeasureLanding(bool sheet = false)
     {
         var owner = new Window { Width = 340, Height = 340, ShowActivated = false, ShowInTaskbar = false };
+        if (sheet)
+        {
+            owner.WindowStyle = WindowStyle.None;
+            owner.AllowsTransparency = true;
+            owner.Background = Brushes.Transparent;
+        }
         owner.Show();
         try
         {
@@ -96,7 +102,8 @@ static class PerformanceChecks
             var from = new Rect(to.X - 68, to.Y + 42, to.Width, to.Height);
             for (int pass = 0; pass <= 4; pass++)
             {
-                var overlay = StackLanding.Create(owner, from, to, PaperPose.Flat,
+                var elapsed = System.Diagnostics.Stopwatch.StartNew();
+                var overlay = StackLanding.Create(owner, from, to, sheet ? PaperPose.Flat with { Grip = new Point(.8, .9), Peel = .8 } : PaperPose.Flat,
                     new PaperSurface { Fill = Brushes.LightBlue },
                     new PaperSurface { Fill = Brushes.LemonChiffon, Child = new TextBlock { Text = "Synthetic sheet" } });
                 var stage = (Canvas)overlay.Content;
@@ -105,6 +112,8 @@ static class PerformanceChecks
                 var frame = new DispatcherFrame();
                 var times = new List<double>();
                 var contact = false;
+                var wall = new List<double>();
+                var offsets = new List<double>();
                 var limit = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
                 limit.Tick += (_, _) => frame.Continue = false;
                 overlay.Closed += (_, _) => frame.Continue = false;
@@ -114,6 +123,8 @@ static class PerformanceChecks
                     var now = ((RenderingEventArgs)e).RenderingTime.TotalMilliseconds;
                     if (times.Count == 0 || times[^1] != now) times.Add(now);
                     contact |= Math.Abs(face.RenderTransform.Value.OffsetY - target) < .01;
+                    wall.Add(Math.Round(elapsed.Elapsed.TotalMilliseconds, 2));
+                    offsets.Add(Math.Round(face.RenderTransform.Value.OffsetY - target, 2));
                 }
                 try
                 {
@@ -122,7 +133,10 @@ static class PerformanceChecks
                     limit.Start();
                     Dispatcher.PushFrame(frame);
                     if (overlay.IsVisible || times.Count == 0) throw new InvalidOperationException("Landing timed out.");
-                    Console.WriteLine(JsonSerializer.Serialize(new { pass, contact, ms = times.Select(t => t - times[0]) }));
+                    Console.WriteLine(JsonSerializer.Serialize(new { pass, contact, wall, offsets,
+                        closed = Math.Round(elapsed.Elapsed.TotalMilliseconds, 2), ms = times.Select(t => t - times[0]) }));
+                    if (!contact || offsets.Zip(offsets.Skip(1)).Any(pair => pair.Second > pair.First))
+                        throw new InvalidOperationException("The incoming sheet must reach contact without reversing.");
                 }
                 finally
                 {

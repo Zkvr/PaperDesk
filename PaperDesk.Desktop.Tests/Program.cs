@@ -46,6 +46,7 @@ static partial class UiChecks
         if (args is ["--badge-write" or "--badge-read" or "--badge-clear", var badgeProfile]) { CheckBadgeRestart(args[0], badgeProfile); return 0; }
         if (args is ["--trash-grid", var trashFolder]) { CheckTrashGrid(trashFolder); return 0; }
         if (args is ["--pictures", var pictureFolder]) { CheckPictures(pictureFolder); return 0; }
+        if (args is ["--paper-cards", var cardFolder]) { CheckPaperCards(cardFolder); return 0; }
         if (args is ["--peel-drop", var peelFolder]) { CheckPeelAndDrop(peelFolder); return 0; }
         if (args is ["--paper-layout", var layoutFolder])
         {
@@ -59,6 +60,7 @@ static partial class UiChecks
         if (args is ["--performance", var performanceFolder]) return PerformanceChecks.Run(performanceFolder);
         if (args is ["--library-performance", var library]) return PerformanceChecks.MeasureLibrary(library);
         if (args is ["--landing-rate", _]) return PerformanceChecks.MeasureLanding();
+        if (args is ["--landing-sheet", _]) return PerformanceChecks.MeasureLanding(sheet: true);
         if (args is ["--idle-render", var idleFolder, "web" or "native", "software" or "default"])
             return PerformanceChecks.MeasureIdleRender(idleFolder, web: args[2] == "web", software: args[3] == "software");
         if (args is ["--manager-scale", var managerFolder]) return PerformanceChecks.CheckScrolling(managerFolder);

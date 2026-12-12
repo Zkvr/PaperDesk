@@ -26,7 +26,7 @@ public static class StickyTools
         options.ColumnDefinitions.Add(new ColumnDefinition());
         panel.Children.Add(options);
         Choice("Фактура", current.Texture, [("fibres", "Волокна"), ("smooth", "Гладкая"), ("linen", "Лён")],
-            value => Save(p => p with { Texture = value }));
+            value => Save(p => p with { Texture = value }), TextureSample);
         Choice("Углы", current.Corners, [("folded", "Загнутый уголок"), ("round", "Скруглённые"), ("square", "Прямые")],
             value => Save(p => p with { Corners = value }));
         Choice("Тень", current.Shadow, [("none", "Без тени"), ("soft", "Мягкая"), ("deep", "Глубокая")],
@@ -71,7 +71,18 @@ public static class StickyTools
             return caption;
         }
 
-        void Choice<T>(string label, T value, (T Value, string Label)[] entries, Action<T> select) where T : notnull
+        object TextureSample(string texture, string label)
+        {
+            var sample = new Border { Width = 27, Height = 17, CornerRadius = new CornerRadius(3),
+                Margin = new Thickness(0, 0, 7, 0), Child = new Border
+                { Background = PaperSurface.TextureBrush(texture), CornerRadius = new CornerRadius(3) } };
+            sample.SetBinding(Border.BackgroundProperty, new System.Windows.Data.Binding(nameof(colors.SelectedColor)) { Source = colors });
+            return new StackPanel { Orientation = Orientation.Horizontal, Children =
+                { sample, new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center } } };
+        }
+
+        void Choice<T>(string label, T value, (T Value, string Label)[] entries, Action<T> select,
+            Func<T, string, object>? content = null) where T : notnull
         {
             var row = options.RowDefinitions.Count;
             options.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -79,7 +90,13 @@ public static class StickyTools
             Grid.SetRow(caption, row);
             options.Children.Add(caption);
             var combo = new ComboBox { Margin = new Thickness(0, 2, 0, 2), FontSize = 12 };
-            foreach (var entry in entries) combo.Items.Add(new ComboBoxItem { Content = L.T(entry.Label), Tag = entry.Value });
+            foreach (var entry in entries)
+            {
+                var name = L.T(entry.Label);
+                var item = new ComboBoxItem { Content = content?.Invoke(entry.Value, name) ?? name, Tag = entry.Value };
+                System.Windows.Automation.AutomationProperties.SetName(item, name);
+                combo.Items.Add(item);
+            }
             combo.SelectedIndex = Array.FindIndex(entries, entry => EqualityComparer<T>.Default.Equals(entry.Value, value));
             System.Windows.Automation.AutomationProperties.SetLabeledBy(combo, caption);
             combo.SelectionChanged += (_, _) =>

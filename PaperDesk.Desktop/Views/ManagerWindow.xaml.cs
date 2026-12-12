@@ -264,6 +264,8 @@ public partial class ManagerWindow : Window
     {
         Cards.Tag = list ? "list" : "grid";
         Cards.ItemsPanel = (ItemsPanelTemplate)Resources[list ? "ListPanel" : "GridPanel"];
+        // Existing group presenters otherwise keep their old panel until the next filter change.
+        if (Cards.GroupStyle.Count != 0) Cards.Items.Refresh();
         GridViewButton.SetResourceReference(ForegroundProperty, list ? "MutedInk" : "Accent");
         ListViewButton.SetResourceReference(ForegroundProperty, list ? "Accent" : "MutedInk");
     }

@@ -99,7 +99,29 @@
               <ListBox.ItemTemplate><DataTemplate>
                 <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                   <paper:PaperSurface Fill="{Binding Color}" Texture="{Binding Texture}" Corners="{Binding Corners}"><paper:PaperSurface.Style><Style TargetType="paper:PaperSurface"><Setter Property="Height" Value="145"/><Style.Triggers><DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=ListBox}}" Value="list"><Setter Property="Height" Value="87"/></DataTrigger></Style.Triggers></Style></paper:PaperSurface.Style><paper:PaperSurface.Effect><DropShadowEffect Color="Black" BlurRadius="11" ShadowDepth="4" Opacity="0.24"/></paper:PaperSurface.Effect>
-                    <Grid Margin="15,12,15,18"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions><TextBlock Text="{Binding Title}" FontFamily="Segoe Print" FontSize="17" FontWeight="SemiBold" Foreground="{StaticResource PaperInk}" TextTrimming="CharacterEllipsis" Margin="0,0,16,7"/><TextBlock Text="★" FontSize="13" Foreground="#645A46" HorizontalAlignment="Right" Margin="0,2,0,0" Visibility="{Binding Favorite,Converter={StaticResource BoolVisibility}}"/><TextBlock Grid.Row="1" Text="{Binding Preview}" Foreground="#514B40" FontSize="13" LineHeight="19" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" VerticalAlignment="Top"/></Grid>
+                    <Grid Margin="13,11,13,14">
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                      <Grid x:Name="Photo" VerticalAlignment="Center" Grid.Column="1" Grid.Row="1" Margin="0,4,0,0">
+                        <Image x:Name="Thumbnail" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"
+                               AutomationProperties.Name="{paper:T Text='Изображения'}">
+                          <Image.Effect><DropShadowEffect BlurRadius="4" ShadowDepth="1.5" Opacity=".22"/></Image.Effect>
+                        </Image>
+                        <Border x:Name="More" Background="#CC252428" CornerRadius="7" HorizontalAlignment="Right"
+                                VerticalAlignment="Bottom" Padding="6,1" Margin="0,0,3,3">
+                          <TextBlock Text="{Binding MorePictures}" FontSize="11" Foreground="White"/>
+                        </Border>
+                      </Grid>
+                      <Grid x:Name="CardCopy" Grid.Column="1">
+                        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                        <TextBlock x:Name="CardTitle" Text="{Binding Title}" FontFamily="Segoe Print" FontSize="17"
+                                   FontWeight="SemiBold" Foreground="{StaticResource PaperInk}" TextTrimming="CharacterEllipsis" Margin="0,0,0,5"/>
+                        <TextBlock x:Name="CardText" Grid.Row="1" Text="{Binding Preview}" Foreground="#514B40" FontSize="13"
+                                   LineHeight="19" MaxHeight="20" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" VerticalAlignment="Top"/>
+                      </Grid>
+                      <TextBlock Grid.Column="1" Grid.RowSpan="2" Text="★" FontSize="13" Foreground="#645A46" HorizontalAlignment="Right" VerticalAlignment="Top"
+                                 Visibility="{Binding Favorite,Converter={StaticResource BoolVisibility}}"/>
+                    </Grid>
                   </paper:PaperSurface>
                   <StackPanel Grid.Row="1" Margin="5,9,5,0">
                     <DockPanel>
@@ -116,6 +138,38 @@
                     </Border>
                   </StackPanel>
                 </Grid>
+                <DataTemplate.Triggers>
+                  <DataTrigger Binding="{Binding Favorite}" Value="True">
+                    <Setter TargetName="CardTitle" Property="Margin" Value="0,0,16,5"/>
+                  </DataTrigger>
+                  <DataTrigger Binding="{Binding HasPicture}" Value="True">
+                    <Setter TargetName="Thumbnail" Property="Source" Value="{Binding Picture.Thumbnail, IsAsync=True}"/>
+                  </DataTrigger>
+                  <DataTrigger Binding="{Binding MorePictures}" Value="">
+                    <Setter TargetName="More" Property="Visibility" Value="Collapsed"/>
+                  </DataTrigger>
+                  <DataTrigger Binding="{Binding HasBody}" Value="False">
+                    <Setter TargetName="CardText" Property="Visibility" Value="Collapsed"/>
+                  </DataTrigger>
+                  <DataTrigger Binding="{Binding HasTitle}" Value="False">
+                    <Setter TargetName="CardTitle" Property="Visibility" Value="Collapsed"/>
+                  </DataTrigger>
+                  <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=ListBox}}" Value="list">
+                    <Setter TargetName="Photo" Property="Grid.Column" Value="0"/>
+                    <Setter TargetName="Photo" Property="Grid.Row" Value="0"/>
+                    <Setter TargetName="Photo" Property="Grid.RowSpan" Value="2"/>
+                    <Setter TargetName="Photo" Property="Margin" Value="0,0,14,0"/>
+                    <Setter TargetName="Photo" Property="Width" Value="96"/>
+                    <Setter TargetName="CardTitle" Property="Visibility" Value="Visible"/>
+                  </DataTrigger>
+                  <DataTrigger Binding="{Binding Source, ElementName=Thumbnail}" Value="{x:Null}">
+                    <Setter TargetName="Photo" Property="Visibility" Value="Collapsed"/>
+                    <Setter TargetName="CardCopy" Property="Grid.RowSpan" Value="2"/>
+                    <Setter TargetName="CardText" Property="MaxHeight" Value="Infinity"/>
+                    <Setter TargetName="CardTitle" Property="Visibility" Value="Visible"/>
+                    <Setter TargetName="CardText" Property="Visibility" Value="Visible"/>
+                  </DataTrigger>
+                </DataTemplate.Triggers>
               </DataTemplate></ListBox.ItemTemplate>
             </ListBox>
           </Grid>

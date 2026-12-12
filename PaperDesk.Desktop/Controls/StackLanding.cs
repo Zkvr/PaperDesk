@@ -35,8 +35,6 @@ internal static class StackLanding
         Canvas.SetTop(underneath, to.Top - area.Top);
         stage.Children.Add(underneath);
 
-        // A new note preview has no render size until WPF connects and lays out its tree.
-        // Keep the live paper visible from the first frame while the 3D face is prepared.
         var flat = new Grid { Width = to.Width, Height = to.Height };
         flat.Children.Add(incoming);
         stage.Children.Add(flat);
@@ -46,31 +44,50 @@ internal static class StackLanding
         flat.RenderTransform = transform;
         bent.RenderTransform = transform;
         if (pose.Peel < .002) pose = PaperPose.Flat with { Grip = new Point(from.X < to.X ? .25 : .75, .94) };
+        const double durationMs = 195, wakeMs = 10, contact = .85;
         Draw(0);
-        TimeSpan? first = null;
+        // A transparent overlay can go ~100 ms between WPF rendering callbacks.
+        // Keep the frame clock on fast displays and wake the dispatcher during stalls.
+        var clock = new System.Diagnostics.Stopwatch();
+        var timer = new System.Windows.Threading.DispatcherTimer(System.Windows.Threading.DispatcherPriority.Render)
+            { Interval = TimeSpan.FromMilliseconds(wakeMs) };
+        var last = 0d;
         var reachedTarget = false;
+        timer.Tick += Render;
+        window.Loaded += (_, _) => Draw(0);
         window.ContentRendered += Start;
-        window.Closed += (_, _) => { CompositionTarget.Rendering -= Render; bent.Clear(); window.Content = null; };
+        window.Closed += (_, _) =>
+        {
+            timer.Stop();
+            CompositionTarget.Rendering -= Render;
+            bent.Clear();
+            window.Content = null;
+        };
         return window;
 
         void Start(object? sender, EventArgs args)
         {
             window.ContentRendered -= Start;
+            if (!window.IsVisible) return;
+            clock.Start();
             CompositionTarget.Rendering += Render;
+            timer.Start();
         }
         void Render(object? sender, EventArgs args)
         {
-            var now = ((RenderingEventArgs)args).RenderingTime;
-            first ??= now;
-            var t = Math.Clamp((now - first.Value).TotalMilliseconds / 475, 0, 1);
+            var elapsed = clock.Elapsed.TotalMilliseconds;
+            if (elapsed - last < (args is RenderingEventArgs ? 2 : wakeMs)) return;
+            last = elapsed;
+            var t = Math.Min(1, elapsed / durationMs);
             // A delayed frame can skip the entire contact phase. Present it once before removing the overlay.
             if (t >= 1 && reachedTarget) { window.Close(); return; }
             Draw(t);
-            reachedTarget = t >= .85;
+            reachedTarget = t >= contact;
         }
         void Draw(double t)
         {
-            var travel = Ease(Math.Min(1, t / .85));
+            // Start moving immediately, brake into contact and let the last edge settle.
+            var travel = 1 - Math.Pow(1 - Math.Min(1, t / contact), 2);
             var delta = (from.TopLeft - to.TopLeft) * (1 - travel);
             transform.Matrix = new Matrix(1 + (from.Width / to.Width - 1) * (1 - travel), 0, 0,
                 1 + (from.Height / to.Height - 1) * (1 - travel), to.Left - area.Left + delta.X, to.Top - area.Top + delta.Y);

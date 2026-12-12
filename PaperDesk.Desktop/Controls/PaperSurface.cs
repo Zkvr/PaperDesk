@@ -23,8 +23,14 @@ public sealed class PaperSurface : Decorator
     internal Pen? Outline { get => (Pen?)GetValue(OutlineProperty); set => SetValue(OutlineProperty, value); }
     internal bool ClipContentToPaper { get; set; }
 
-    private static readonly DrawingBrush Fibres = CreateFibres();
-    private static readonly DrawingBrush Linen = CreateLinen();
+    private static readonly ImageBrush Fibres = CreateTexture(linen: false);
+    private static readonly ImageBrush Linen = CreateTexture(linen: true);
+    internal static Brush? TextureBrush(string texture) => texture switch
+    {
+        "smooth" => null,
+        "linen" => Linen,
+        _ => Fibres
+    };
     private static readonly Brush FaceLight = new LinearGradientBrush(Color.FromArgb(34, 255, 255, 255), Colors.Transparent, 70);
     private static readonly Pen RimLight = new(new SolidColorBrush(Color.FromArgb(45, 255, 255, 255)), 1);
 
@@ -112,7 +118,7 @@ public sealed class PaperSurface : Decorator
         dc.PushClip(paper);
         var face = new Rect(0, 0, w, h);
         dc.DrawRectangle(FaceLight, null, face);
-        if (Texture != "smooth") dc.DrawRectangle(Texture == "linen" ? Linen : Fibres, null, face);
+        if (TextureBrush(Texture) is { } finish) dc.DrawRectangle(finish, null, face);
         if (peelingEdge()) DrawLiftedEdge();
         DrawFold(dc, topLeft);
         DrawFold(dc, topRight);
@@ -213,41 +219,58 @@ public sealed class PaperSurface : Decorator
         public Point OuterControl => restingFold ? At(3, 3) : At(3 * Lift, 3 * Lift);
     }
 
-    private static DrawingBrush CreateFibres()
+    // One seamless tile per finish, anchored to the sheet in DIPs. Positive values
+    // catch the light, negative values leave a warm shadow over the chosen colour.
+    private static ImageBrush CreateTexture(bool linen)
     {
-        var drawing = new DrawingGroup(); var random = new Random(23);
-        using (var dc = drawing.Open())
-            for (var i = 0; i < 100; i++)
-            {
-                var x = random.NextDouble() * 96; var y = random.NextDouble() * 96;
-                var color = i % 3 == 0 ? Color.FromArgb(33, 255, 255, 255) : Color.FromArgb(15, 100, 81, 49);
-                dc.DrawLine(new Pen(new SolidColorBrush(color), .45), new Point(x, y), new Point(x + 1 + random.NextDouble() * 4, y - .4));
-            }
-        drawing.Freeze();
-        var brush = new DrawingBrush(drawing) { TileMode = TileMode.Tile, ViewportUnits = BrushMappingMode.Absolute, Viewport = new Rect(0, 0, 96, 96), Stretch = Stretch.None };
-        brush.Freeze(); return brush;
-    }
-
-    private static DrawingBrush CreateLinen()
-    {
-        var drawing = new DrawingGroup();
-        var dark = new Pen(new SolidColorBrush(Color.FromArgb(12, 84, 63, 39)), .48);
-        var light = new Pen(new SolidColorBrush(Color.FromArgb(22, 255, 255, 255)), .48);
-        using (var dc = drawing.Open())
+        const int size = 192;
+        var random = new Random(23);
+        var relief = new double[size * size];
+        ReadOnlySpan<int> thread = [-24, 39, 13, -7];
+        for (var y = 0; y < size; y++)
+        for (var x = 0; x < size; x++)
         {
-            for (var offset = 1; offset < 12; offset += 3)
+            var grain = random.Next(-10, 14);
+            if (linen)
             {
-                dc.DrawLine(dark, new Point(offset, 0), new Point(offset, 12));
-                dc.DrawLine(light, new Point(offset + .75, 0), new Point(offset + .75, 12));
-                dc.DrawLine(dark, new Point(0, offset), new Point(12, offset));
-                dc.DrawLine(light, new Point(0, offset + .75), new Point(12, offset + .75));
+                var warp = (x / 4 + y / 4) % 2 == 0;
+                grain += thread[(warp ? x : y) % 4] + thread[(warp ? y : x) % 4] / 2;
+            }
+            relief[y * size + x] = grain;
+        }
+        if (!linen)
+        {
+            // Taper irregular strands and wrap their ends across the tile boundary.
+            for (var i = 0; i < 610; i++)
+            {
+                var x = random.Next(size);
+                var y = random.Next(size);
+                var slope = random.NextDouble() * 1.6 - .8;
+                var length = random.Next(3, 13);
+                var tone = i % 3 == 0 ? 80 : -30;
+                for (var j = 0; j < length; j++)
+                {
+                    var weight = Math.Sin(Math.PI * (j + .5) / length);
+                    var v = size + y + slope * j + weight * .7;
+                    var row = (int)v;
+                    var col = (x + j) % size;
+                    relief[row % size * size + col] += tone * weight * (1 - (v - row));
+                    relief[(row + 1) % size * size + col] += tone * weight * (v - row);
+                }
             }
         }
-        var brush = new DrawingBrush(drawing)
+        var pixels = new uint[relief.Length];
+        for (var i = 0; i < pixels.Length; i++)
         {
-            TileMode = TileMode.Tile, ViewportUnits = BrushMappingMode.Absolute,
-            ViewboxUnits = BrushMappingMode.Absolute, Viewport = new Rect(0, 0, 12, 12),
-            Viewbox = new Rect(0, 0, 12, 12), Stretch = Stretch.None
+            var tone = Math.Clamp(relief[i], -48, 105);
+            pixels[i] = ((uint)Math.Abs(tone) << 24) | (tone < 0 ? 0x00533920u : 0x00FFFFFFu);
+        }
+        var tile = System.Windows.Media.Imaging.BitmapSource.Create(size, size, 96, 96,
+            PixelFormats.Bgra32, null, pixels, size * 4);
+        tile.Freeze();
+        var brush = new ImageBrush(tile)
+        {
+            TileMode = TileMode.Tile, ViewportUnits = BrushMappingMode.Absolute, Viewport = new Rect(0, 0, size, size)
         };
         brush.Freeze();
         return brush;

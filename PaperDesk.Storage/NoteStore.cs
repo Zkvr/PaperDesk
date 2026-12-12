@@ -476,6 +476,24 @@ public sealed class NoteStore : INoteStore, IDisposable
         }
     }
 
+    public IReadOnlyDictionary<Guid, (Guid First, int Count)> ImageSummaries()
+    {
+        lock (gate)
+        {
+            // Same order as ImageLayouts. Never select the PNGs for a library refresh.
+            using var c = Command("""
+                SELECT n.note_id, n.id, s.total FROM note_images n
+                JOIN (SELECT MIN(rowid) AS first_row, COUNT(*) AS total FROM note_images GROUP BY note_id) s
+                ON n.rowid = s.first_row
+                """);
+            using var rows = c.ExecuteReader();
+            var result = new Dictionary<Guid, (Guid, int)>();
+            while (rows.Read())
+                result.Add(Guid.Parse(rows.GetString(0)), (Guid.Parse(rows.GetString(1)), rows.GetInt32(2)));
+            return result;
+        }
+    }
+
     public byte[]? ReadImage(Guid noteId, Guid id)
     {
         lock (gate)

@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using System.ComponentModel;
+using System.Windows.Media.Imaging;
 using PaperDesk.Desktop.Services;
 using PaperDesk.Desktop.Controls;
 
@@ -11,7 +12,49 @@ public sealed record NoteCard(Guid Id, string Title, string Preview, string Date
 {
     public string Section => L.T(OnDesktop ? "На столе" : "Не на столе");
     public bool HasStack => StackName.Length != 0;
+    public CardPicture? Picture { get; init; }
+    public bool HasPicture => Picture != null;
+    public string MorePictures => Picture is { Count: > 1 } ? $"+{Picture.Count - 1}" : "";
+    public bool HasTitle { get; init; }
+    public bool HasBody { get; init; }
 }
+
+public sealed class CardPicture
+{
+    private readonly NoteStore store;
+    private readonly Guid note;
+    private WeakReference<BitmapSource>? cached;
+    internal Guid Id { get; }
+    public int Count { get; }
+
+    internal CardPicture(NoteStore store, Guid note, Guid id, int count) =>
+        (this.store, this.note, Id, Count) = (store, note, id, count);
+
+    // WPF's async binding requests only realized cards. Recycling can release the
+    // bitmap without waiting for the note to leave the library or the profile to close.
+    public BitmapSource? Thumbnail
+    {
+        get
+        {
+            if (cached != null && cached.TryGetTarget(out var existing)) return existing;
+            try
+            {
+                if (store.ReadImage(note, Id) is not { } png || NotePictures.Decode(png, 320) is not { } image) return null;
+                // BitmapImage.StreamSource can retain the original PNG even after disposal.
+                var thumbnail = new WriteableBitmap(image);
+                thumbnail.Freeze();
+                cached = new(thumbnail);
+                return thumbnail;
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or Microsoft.Data.Sqlite.SqliteException)
+            {
+                // A profile may have closed while its last card was in the binding queue.
+                return null;
+            }
+        }
+    }
+}
+
 public sealed class ManagerViewModel : INotifyPropertyChanged
 {
     private readonly DeskController desk;
@@ -61,7 +104,7 @@ public sealed class ManagerViewModel : INotifyPropertyChanged
             stacks[Guid.Empty] = L.T("Общая стопка");
             stackIds = stacks.Keys.ToHashSet();
             var rejected = store.RejectedNotes();
-            var pictures = store.NotesWithImages();
+            var pictures = store.ImageSummaries();
             var next = new Dictionary<Guid, CachedCard>();
             foreach (var row in store.All())
             {
@@ -71,8 +114,11 @@ public sealed class ManagerViewModel : INotifyPropertyChanged
                 var stackName = onDesktop && desk.Settings.StackedNotes && p.StackId is Guid group
                     ? stacks.GetValueOrDefault(group) ?? "" : "";
                 var previous = source == store ? cached.GetValueOrDefault(n.Id) : null;
-                var preview = Preview(row, previous, pictures.Contains(n.Id));
-                next.Add(n.Id, new(row, CreateCard(row, p, onDesktop, stackName, preview, rejected.Contains(n.Id)), p));
+                var (first, count) = pictures.GetValueOrDefault(n.Id);
+                var picture = previous?.Card.Picture;
+                if (picture?.Id != first || picture.Count != count)
+                    picture = count == 0 ? null : new CardPicture(store, n.Id, first, count);
+                next.Add(n.Id, new(row, CreateCard(row, p, onDesktop, stackName, previous, picture, rejected.Contains(n.Id)), p));
             }
             cached = next;
             source = store;
@@ -87,9 +133,9 @@ public sealed class ManagerViewModel : INotifyPropertyChanged
                     Refresh();
                     return;
                 }
-                var preview = Preview(row, previous, string.IsNullOrWhiteSpace(row.Note.Body) && store.ImageIds(id).Count > 0);
+                // Only text edits are incremental. Attachment changes invalidate the whole library.
                 cached[id] = new(row, CreateCard(row, previous.Placement, previous.Card.OnDesktop,
-                    previous.Card.StackName, preview, store.IsRejected(id)), previous.Placement);
+                    previous.Card.StackName, previous, previous.Card.Picture, store.IsRejected(id)), previous.Placement);
             }
         }
 
@@ -144,13 +190,18 @@ public sealed class ManagerViewModel : INotifyPropertyChanged
         string.IsNullOrWhiteSpace(row.Note.Body) ? L.T(hasImages ? "Изображения" : "Пустой листик") :
         previous?.Row.Note.Body == row.Note.Body ? previous.Card.Preview : FormatPreview(row.Note.Body);
 
-    private static NoteCard CreateCard(LocalNote row, Placement p, bool onDesktop, string stackName, string preview, bool rejected)
+    private static NoteCard CreateCard(LocalNote row, Placement p, bool onDesktop, string stackName,
+        CachedCard? previous, CardPicture? picture, bool rejected)
     {
         var n = row.Note;
+        var preview = Preview(row, previous, picture != null);
         return new NoteCard(n.Id, string.IsNullOrWhiteSpace(n.Title) ? L.T("Без названия") : n.Title, preview,
             n.UpdatedAt.ToLocalTime().ToString("dd MMM, HH:mm"), PaperPalette.Normalize(p.Color),
             row.Conflict != null ? L.T("⚠ Конфликт") : rejected ? L.T("⚠ Правка отклонена") : "",
-            row.Conflict != null, p.Favorite, onDesktop, stackName, p.Texture, p.Corners);
+            row.Conflict != null, p.Favorite, onDesktop, stackName, p.Texture, p.Corners)
+        {
+            Picture = picture, HasTitle = !string.IsNullOrWhiteSpace(n.Title), HasBody = !string.IsNullOrWhiteSpace(n.Body)
+        };
     }
 
     private static string FormatPreview(string text)
