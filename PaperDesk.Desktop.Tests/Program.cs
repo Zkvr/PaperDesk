@@ -27,6 +27,8 @@ static partial class UiChecks
         if (args is ["--updates", var updatesFolder]) return UpdateChecks.Run(updatesFolder);
         if (args is ["--seed-performance", var seedFolder, var count])
             return PerformanceChecks.Seed(seedFolder, int.Parse(count));
+        if (args is ["--seed-performance-png", var pngFolder, var pngCount])
+            return PerformanceChecks.Seed(pngFolder, int.Parse(pngCount), withImages: true);
         if (args is ["--seed-motion-profile", var motionFolder]) return PerformanceChecks.Seed(motionFolder, 12, visible: 4);
         System.Globalization.CultureInfo.CurrentUICulture = System.Globalization.CultureInfo.GetCultureInfo("en-US");
         Require(PaperDesk.Core.L.T("Все заметки") == "All notes", "English UI strings must load from the embedded resource");

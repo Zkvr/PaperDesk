@@ -16,7 +16,7 @@ using PaperDesk.Storage;
 
 static class PerformanceChecks
 {
-    public static int Seed(string folder, int count, int visible = 0)
+    public static int Seed(string folder, int count, int visible = 0, bool withImages = false)
     {
         if (Directory.Exists(folder)) throw new IOException("Use a new directory for synthetic data.");
         using var store = new NoteStore(Path.Combine(folder, "profiles", "local", "notes.db"));
@@ -25,6 +25,8 @@ static class PerformanceChecks
         {
             var note = new Note { Title = $"Synthetic note {i + 1}", Body = "- [ ] Test\n" + body };
             store.Save(note);
+            if (withImages && !store.AddImages(note.Id, [ProfileStorageChecks.TestPng]))
+                throw new InvalidOperationException("Failed to seed a PNG.");
             if (i < visible) store.SavePlacement(new Placement { NoteId = note.Id, StackId = null, Visible = true, X = 60 + i * 260, Y = 80, Width = 240, Height = 220 });
         }
         var settings = new Settings { Animations = false, ShowNotesAtStartup = visible > 0 };
@@ -161,6 +163,7 @@ static class PerformanceChecks
             var search = (TextBox)manager.FindName("SearchBox");
             var vm = (ManagerViewModel)manager.DataContext;
             var rows = desk.Store.All().Select(r => r.Note).ToArray();
+            var images = rows.SelectMany(n => desk.Store.ImageIds(n.Id).Select(id => (n.Id, id))).ToHashSet();
             string[] queries = ["synthetic", "note 1", "note 12", "no matches", "checklist", ""];
             var expected = queries.Select(q => rows.Where(n => n.Title.Contains(q, StringComparison.CurrentCultureIgnoreCase)
                 || n.Body.Contains(q, StringComparison.CurrentCultureIgnoreCase)).Select(n => n.Id).ToArray()).ToArray();
@@ -191,10 +194,14 @@ static class PerformanceChecks
                 var tick = Stopwatch.GetTimestamp();
                 var snapshot = desk.Store.Export();
                 if (pass > 0) exports.Add(Stopwatch.GetElapsedTime(tick).TotalMilliseconds);
-                if (Json.Read<Backup>(snapshot).Placements.Count != rows.Length)
+                var backup = Json.Read<Backup>(snapshot);
+                if (backup.Placements.Count != rows.Length)
                     throw new InvalidOperationException("Backup lost placements.");
+                var exported = backup.Images ?? [];
+                if (exported.Count != images.Count || !images.SetEquals(exported.Select(i => (i.NoteId, i.Id))))
+                    throw new InvalidOperationException("Backup changed image ownership or identity.");
             }
-            Console.WriteLine(JsonSerializer.Serialize(new { Notes = rows.Length, SearchMs = samples, ExportMs = exports,
+            Console.WriteLine(JsonSerializer.Serialize(new { Notes = rows.Length, Images = images.Count, SearchMs = samples, ExportMs = exports,
                 SearchCpuMs = cpu.TotalMilliseconds, SearchAllocatedBytes = allocations }));
         }
         finally { manager.Close(); }

@@ -6,6 +6,7 @@ using PaperDesk.Storage;
 
 internal static class ProfileStorageChecks
 {
+    internal static readonly byte[] TestPng = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGOQiFoAAAGgAROwqO3XAAAAAElFTkSuQmCC");
     internal static int Run(string folder)
     {
         var testRoot = Directory.CreateDirectory(Path.Combine(Path.GetFullPath(folder), Guid.NewGuid().ToString("N"))).FullName;
@@ -48,9 +49,12 @@ internal static class ProfileStorageChecks
         File.WriteAllText(Path.Combine(oldCache.FullName, "cache.txt"), "generated");
         var note = new Note { Body = "committed in WAL" };
         var fixtureDb = Path.Combine(testRoot, "fixture.db");
+        Guid imageId;
         using (var fixture = new NoteStore(fixtureDb))
         {
             fixture.Save(note);
+            Require(fixture.AddImages(note.Id, [TestPng]), "Attach a PNG before migration");
+            imageId = fixture.ImageIds(note.Id).Single();
             var backupsFolder = Path.Combine(Path.GetDirectoryName(oldDb)!, "backups");
             Require(ProfileBackups.Capture(fixture, backupsFolder, DateTimeOffset.UtcNow), "Create an existing automatic backup");
             File.Copy(fixtureDb, oldDb);
@@ -70,6 +74,8 @@ internal static class ProfileStorageChecks
         using (var migrated = new NoteStore(migratedDb))
         {
             Require(migrated.Find(note.Id)?.Note.Body == note.Body, "Migration must include committed WAL writes");
+            Require(migrated.ImageIds(note.Id).Single() == imageId &&
+                migrated.ReadImage(note.Id, imageId)!.SequenceEqual(TestPng), "Migration must retain the PNG and its identity");
             Require(migrated.Pending().Single().Note.Id == note.Id, "Migration must preserve queued writes");
             migrated.Save(note with { Body = "edited after migration" });
         }
@@ -145,7 +151,7 @@ internal static class ProfileStorageChecks
         var group = Guid.NewGuid();
         store.SaveStack(new DesktopStack(group, "Backup fixture", 100, 100, 310, 330, note.Id));
         store.SavePlacement(new Placement { NoteId = note.Id, StackId = group, Color = "#FFB9BB", Visible = true });
-        var png = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGOQiFoAAAGgAROwqO3XAAAAAElFTkSuQmCC");
+        var png = TestPng;
         Require(store.AddImages(note.Id, [png]), "Add a real PNG to the backup fixture");
         var updatedAt = store.Find(note.Id)!.Note.UpdatedAt;
         var time = new DateTimeOffset(2026, 11, 17, 0, 0, 0, TimeSpan.Zero);
