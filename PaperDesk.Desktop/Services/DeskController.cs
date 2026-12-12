@@ -869,13 +869,43 @@ public sealed partial class DeskController : IDisposable
         foreach (var window in stickies.Values) window.PreservePlacementOnClose();
         revealedSheet?.PreservePlacementOnClose();
     }
-    internal void Exit()
+    internal HashSet<NoteBodyEditor> ActiveWebEditors { get; } = [];
+    private bool flushingEditors;
+
+    internal async Task<bool> FlushForExitAsync()
     {
-        FlushWindows();
+        if (flushingEditors) return false;
+        flushingEditors = true;
+        var editors = ActiveWebEditors.ToArray();
+        var windows = editors.Select(Window.GetWindow).OfType<Window>().Where(w => w.IsEnabled).Distinct().ToArray();
+        try
+        {
+            foreach (var window in windows) window.IsEnabled = false;
+            var results = await Task.WhenAll(editors.Select(editor => editor.FlushWebAsync()));
+            FlushWindows();
+            if (results.All(saved => saved) && ActiveWebEditors.SetEquals(editors)) return true;
+        }
+        finally
+        {
+            foreach (var window in windows) window.IsEnabled = true;
+            flushingEditors = false;
+        }
+        ShowWarning(L.T("Редактор не подтвердил сохранение. Проверьте текст и повторите попытку."));
+        return false;
+    }
+
+    internal async void Exit()
+    {
+        if (!await FlushForExitAsync()) return;
         if (HasUnsavedEdits &&
             MessageBox.Show(L.T("Есть несохранённые черновики. Завершить работу PaperDesk?"), "PaperDesk", MessageBoxButton.YesNo,
                 MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
         foreach (var edit in unsavedEdits.ToArray()) edit.Window.Complete();
+        ExitAfterFlush();
+    }
+
+    internal void ExitAfterFlush()
+    {
         PrepareForExit();
         Application.Current.Shutdown();
     }

@@ -214,6 +214,8 @@ document.addEventListener('keydown', event => {
 bridge?.addEventListener('message', ({ data }) => {
   if (data.type === 'load') load(data)
   else if (data.revision === scope?.revision) {
+    // The host receives this reply after earlier change messages from this document.
+    if (data.type === 'flush') send('flushed', { id: data.id, action: sizeWarning.hidden ? 'saved' : 'blocked' })
     if (data.type === 'format') requestFormat()
     if (data.type === 'formatAction' && !readOnly && Object.hasOwn(formatActions, data.action))
       formatActions[data.action](editor.chain().focus()).run()

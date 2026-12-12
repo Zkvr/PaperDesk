@@ -25,6 +25,23 @@ public sealed partial class NoteBodyEditor
     private Action? webSearch;
     private bool webQueued, webUnavailable;
     internal bool IsWebActive { get; private set; }
+    private Guid flushId;
+    private TaskCompletionSource<bool>? pendingFlush;
+
+    internal async Task<bool> FlushWebAsync()
+    {
+        if (webDocuments.LastOrDefault() is not { } document) return true;
+        if (pendingFlush != null || webEditor?.CoreWebView2 is not { } core) return false;
+        pendingFlush = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        flushId = Guid.NewGuid();
+        try
+        {
+            core.PostWebMessageAsJson(JsonSerializer.Serialize(new { type = "flush", revision = document.Revision, id = flushId }));
+            return await pendingFlush.Task.WaitAsync(TimeSpan.FromSeconds(10)) && document == webDocuments.LastOrDefault();
+        }
+        catch (Exception error) when (error is TimeoutException or InvalidOperationException or COMException) { return false; }
+        finally { pendingFlush = null; }
+    }
 
     internal async Task<BitmapSource?> CapturePaperInk()
     {
@@ -173,6 +190,8 @@ public sealed partial class NoteBodyEditor
     {
         if (webEditor is not { } host) return;
         webEditor = null;
+        webDesk?.ActiveWebEditors.Remove(this);
+        pendingFlush?.TrySetResult(false);
         StopWebStartupTimeout();
         webDocuments.Clear();
         if (host.CoreWebView2 is { } core)
@@ -259,6 +278,7 @@ public sealed partial class NoteBodyEditor
             StopWebStartupTimeout();
             EndEdit();
             IsWebActive = true;
+            webDesk!.ActiveWebEditors.Add(this);
             ToolTip = null;
             viewer.Visibility = editor.Visibility = Visibility.Collapsed;
             pictures?.UpdateVisibility();
@@ -268,6 +288,11 @@ public sealed partial class NoteBodyEditor
         if (message == null || webDocuments.Find(document => document.Revision == message.Revision) is not { } current ||
             current.Store != webDesk?.Store || current.Store.Find(current.Id) is not { } row) return;
         var editable = row.Note is { ArchivedAt: null, DeletedAt: null };
+        if (message.Type == "flushed" && message.Id == flushId && current == webDocuments.LastOrDefault())
+        {
+            pendingFlush?.TrySetResult(message.Action == "saved");
+            return;
+        }
         if (message.Type == "change" && editable && message.Body != null)
         {
             var layouts = ReadWebLayouts(current, message.Body, message.Images);

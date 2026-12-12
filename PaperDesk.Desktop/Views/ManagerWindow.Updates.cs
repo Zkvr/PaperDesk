@@ -76,7 +76,7 @@ public partial class ManagerWindow
                 return;
             }
             EditBody.EndEdit();
-            desk.FlushWindows();
+            if (!await desk.FlushForExitAsync() || token.IsCancellationRequested) return;
             if (desk.HasUnsavedEdits)
             {
                 MessageBox.Show(this, L.T("Сохраните или скопируйте черновики перед обновлением."), "PaperDesk");
@@ -87,7 +87,7 @@ public partial class ManagerWindow
             using var setup = Process.Start(start) ?? throw new IOException("Unable to start PaperDesk Setup.");
             PortableUpdate.MarkFinished(workspace, setup);
             handedOff = true;
-            desk.Exit();
+            desk.ExitAfterFlush();
         }
         catch (Exception error) when (error is HttpRequestException or OperationCanceledException or IOException or UnauthorizedAccessException or
             Win32Exception or InvalidDataException)

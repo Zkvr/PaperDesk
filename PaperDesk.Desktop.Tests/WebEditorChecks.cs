@@ -139,6 +139,35 @@ static class WebEditorChecks
                 }
                 var host = await Browser(body);
                 browser = Process.GetProcessById(checked((int)host.CoreWebView2.BrowserProcessId));
+                await Until(async () => await Eval(host, "document.querySelector('.tiptap')?.textContent.includes('Open and close')") == "true",
+                    "the lifetime document must be loaded");
+                var previous = desk.Store.Find(note.Id)!.Note.Body;
+                var exit = new TaskCompletionSource<Task<bool>>(TaskCreationOptions.RunContinuationsAsynchronously);
+                host.CoreWebView2.WebMessageReceived += (_, e) =>
+                {
+                    if (e.WebMessageAsJson.Contains("exitCheck")) exit.TrySetResult(desk.FlushForExitAsync());
+                };
+                var input = Eval(host, """
+                    const target = document.querySelector('.tiptap');
+                    target.focus();
+                    getSelection().collapse(target.firstChild, 0);
+                    const accepted = document.execCommand('insertText', false, 'Z');
+                    window.chrome.webview.postMessage({type:'exitCheck'});
+                    accepted
+                    """);
+                Require(await exit.Task.Unwrap().WaitAsync(TimeSpan.FromSeconds(15)), "Exit must receive a browser acknowledgement");
+                Require(await input == "true", "The browser must accept the keystroke");
+                Require(desk.Store.Find(note.Id)!.Note.Body.Length == previous.Length + 1,
+                    $"Immediate exit must persist the last keystroke after {previous}, got {desk.Store.Find(note.Id)!.Note.Body}");
+                if (closed.Count == 0)
+                {
+                    var warnings = 0;
+                    desk.ShowWarning = _ => warnings++;
+                    await Eval(host, "document.querySelector('#size-warning').hidden = false");
+                    Require(!await desk.FlushForExitAsync() && warnings == 1 && window.IsEnabled, "Blocked exit must restore input");
+                    await Eval(host, "document.querySelector('#size-warning').hidden = true");
+                    Require(await desk.FlushForExitAsync(), "Exit must allow retry");
+                }
             }
             finally { window.Close(); }
             using (browser)
