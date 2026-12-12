@@ -127,6 +127,34 @@ static class UsabilityChecks
         Click(panel.Children.OfType<WrapPanel>().Single().Children.OfType<Button>().Last());
         Require(!desk.HasUnsavedEdits && desk.Store.Find(note.Id)?.Note.Body == "Latest", "Retry persists the draft and clears its warning.");
         Console.WriteLine("PASS SQLite write failure keeps a recoverable draft and retry persists the latest text");
+
+        desk.Store.SavePlacement(new Placement { NoteId = note.Id, Visible = true });
+        var warnings = 0;
+        desk.ShowWarning = _ => warnings++;
+        command.CommandText = """
+            CREATE TRIGGER reject_text BEFORE UPDATE ON notes BEGIN SELECT RAISE(ABORT,'text'); END;
+            CREATE TRIGGER reject_hide BEFORE INSERT ON placements BEGIN SELECT RAISE(ABORT,'placement'); END;
+            """;
+        command.ExecuteNonQuery();
+        desk.SaveEditorText(desk.Store, note.Id, null, "Left", note.Title, "Latest");
+        desk.SaveEditorText(desk.Store, note.Id, null, "Right", note.Title, "Latest");
+        desk.SaveEditorText(desk.Store, note.Id, null, "Left 2", note.Title, "Left");
+        desk.HideSticky(note.Id);
+        desk.CloseStack(Guid.Empty);
+        var drafts = Application.Current.Windows.OfType<UnsavedNoteWindow>().OrderBy(w => w.Draft.Body).ToArray();
+        Require(!desk.TryEndSession() && warnings == 2 && desk.Store.GetPlacement(note.Id).Visible &&
+            drafts.Select(w => w.Draft.Body).SequenceEqual(new[] { "Left 2", "Right" }),
+            "Concurrent edits and visibility must survive failed hide and stack close");
+        command.CommandText = "DROP TRIGGER reject_text; DROP TRIGGER reject_hide;";
+        command.ExecuteNonQuery();
+        foreach (var window in drafts)
+            Click(((DockPanel)window.Content).Children.OfType<WrapPanel>().Single().Children.OfType<Button>().Last());
+        Require(!desk.HasUnsavedEdits && desk.Store.Find(note.Id)?.Note.Body == "Right" &&
+            Json.Read<Backup>(desk.Store.Export()).RecoveryVersions.Any(n => n.Id == note.Id && n.Body == "Left 2"),
+            "Retry must retain both independently edited versions");
+        desk.CloseStack(Guid.Empty);
+        Require(!desk.Store.GetPlacement(note.Id).Visible && desk.TryEndSession(), "Stack close and session exit must succeed after storage recovers");
+        Console.WriteLine("PASS concurrent drafts, failed hide and stack close, independent retries and recovery history");
     }
 
     private static void Click(Button button) => button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));

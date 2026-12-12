@@ -3,6 +3,10 @@ namespace PaperDesk.Desktop.Views;
 internal sealed record NoteDraft(string? Title, string? Body, string ShownTitle, string ShownBody,
     IReadOnlyDictionary<Guid, NoteImageLayout>? Layouts)
 {
+    internal bool CanContinueWith(NoteDraft newer) =>
+        (Title == null || newer.Title == null || newer.ShownTitle == Title || newer.Title == Title) &&
+        (Body == null || newer.Body == null || newer.ShownBody == Body || newer.Body == Body);
+
     internal NoteDraft Add(NoteDraft newer) => new(
         newer.Title ?? Title, newer.Body ?? Body,
         Title == null ? newer.ShownTitle : ShownTitle,
@@ -20,7 +24,7 @@ internal sealed class UnsavedNoteWindow : Window
     private bool saved;
     internal NoteDraft Draft { get; private set; }
 
-    internal UnsavedNoteWindow(NoteDraft draft, Action retry)
+    internal UnsavedNoteWindow(NoteDraft draft, Action<UnsavedNoteWindow> retry)
     {
         Draft = draft;
         Style = (Style)Application.Current.FindResource(typeof(Window));
@@ -54,7 +58,7 @@ internal sealed class UnsavedNoteWindow : Window
         };
         buttons.Children.Add(copy);
         var tryAgain = new Button { Content = L.T("Повторить сохранение") };
-        tryAgain.Click += (_, _) => retry();
+        tryAgain.Click += (_, _) => retry(this);
         buttons.Children.Add(tryAgain);
         panel.Children.Add(text);
         UpdateDraft(draft);

@@ -75,6 +75,7 @@ static partial class UiChecks
         if (args is ["--tray-exit", var trayFolder]) return WindowsShellChecks.CheckTrayExit(trayFolder);
         if (args is ["--large-web", var largeFolder]) return WebEditorChecks.RunLarge(largeFolder);
         if (args is ["--editor-lifetime", var lifetimeFolder]) return WebEditorChecks.RunLifetime(lifetimeFolder);
+        if (args is ["--editor-stress", var stressFolder]) return WebEditorChecks.RunLifetime(stressFolder, 60);
         if (args is ["--web-editor", var editorFolder]) return WebEditorChecks.Run(editorFolder);
         if (args is ["--web-editor-fallback", var fallbackFolder]) return WebEditorChecks.Run(fallbackFolder, withoutRuntime: true);
         if (args is ["--native-editor", var nativeFolder]) return WebEditorChecks.Run(nativeFolder, preferNative: true);

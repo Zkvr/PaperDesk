@@ -83,10 +83,10 @@ static class WebEditorChecks
         return RunOnDispatcher(() => Check(folder, withoutRuntime, preferNative));
     }
 
-    public static int RunLifetime(string folder)
+    public static int RunLifetime(string folder, int cycles = 12)
     {
         Trace.Listeners.Add(new ConsoleTraceListener());
-        return RunOnDispatcher(() => CheckLifetime(folder));
+        return RunOnDispatcher(() => CheckLifetime(folder, cycles));
     }
 
     private static int RunOnDispatcher(Func<Task> test)
@@ -99,7 +99,7 @@ static class WebEditorChecks
         return 0;
     }
 
-    private static async Task CheckLifetime(string folder)
+    private static async Task CheckLifetime(string folder, int cycles)
     {
         using var desk = new DeskController(Path.Combine(folder, Guid.NewGuid().ToString("N")));
         var note = new Note { Title = "Synthetic lifetime", Body = "Open and close WebView2" };
@@ -107,16 +107,17 @@ static class WebEditorChecks
         using var testProcess = Process.GetCurrentProcess();
         var closed = new System.Collections.Generic.List<WeakReference>();
         double warmPrivate = 0;
-        for (var i = 0; i < 12; i++)
+        for (var i = 0; i < cycles; i++)
         {
             try { closed.Add(await OpenAndClose(i % 2 == 0)); }
             catch (Exception error) { throw new InvalidOperationException($"WebView2 cycle {i + 1} failed.", error); }
             if (i == 3) warmPrivate = PrivateMiB();
+            if ((i + 1) % 12 == 0) Console.WriteLine($"Cycle {i + 1}, host private MiB {PrivateMiB():F1}");
         }
         var finalPrivate = PrivateMiB();
         Require(closed.Count(reference => reference.IsAlive) == 0, "Closed WebView2 windows must be collectible.");
         Console.WriteLine(FormattableString.Invariant(
-            $"PASS 12 manager and sticky open/close cycles release every browser process and window (host private MiB after 4/12: {warmPrivate:F1}/{finalPrivate:F1})"));
+            $"PASS {cycles} manager and sticky open/close cycles release every browser process and window (host private MiB after 4/{cycles}: {warmPrivate:F1}/{finalPrivate:F1})"));
 
         async Task<WeakReference> OpenAndClose(bool managerMode)
         {

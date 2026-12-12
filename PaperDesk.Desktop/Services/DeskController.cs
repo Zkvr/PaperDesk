@@ -29,7 +29,7 @@ public sealed partial class DeskController : IDisposable
     private readonly HotkeyHost clipHotkey;
     private ManagerWindow? manager;
     private SettingsWindow? settingsWindow;
-    private readonly Dictionary<(NoteStore, Guid), UnsavedNoteWindow> unsavedEdits = [];
+    private readonly List<(NoteStore Store, Guid Id, UnsavedNoteWindow Window)> unsavedEdits = [];
     internal bool HasUnsavedEdits => unsavedEdits.Count > 0;
     private readonly DispatcherTimer refresh;
     private readonly DispatcherTimer backupTimer;
@@ -52,9 +52,19 @@ public sealed partial class DeskController : IDisposable
         backupTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMinutes(1) };
         backupTimer.Tick += (_, _) => QueueBackup(DateTimeOffset.UtcNow);
         refresh = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(180) };
-        refresh.Tick += (_, _) =>
+        refresh.Tick += (_, _) => RefreshPending();
+        void RefreshPending()
         {
             refresh.Stop();
+            if (disposed) return;
+            // A library rebuild can take longer than a frame. Keep coalescing changes
+            // until the incoming sheet has yielded to its live editor.
+            foreach (var window in stickies.Values)
+                if (window.Landing is { } overlay)
+                {
+                    overlay.Closed += (_, _) => refresh.Dispatcher.InvokeAsync(RefreshPending, DispatcherPriority.Background);
+                    return;
+                }
             Guid[]? edits;
             lock (refreshGate)
             {
@@ -62,14 +72,13 @@ public sealed partial class DeskController : IDisposable
                 editedNotes.Clear();
                 fullRefresh = refreshQueued = false;
             }
-            if (disposed) return;
             if (edits == null) ReconcileWindows();
             else foreach (var id in edits)
                 if (stickies.TryGetValue(id, out var window) && !window.IsCrumpling) window.RefreshEditedContent();
             RefreshingEdits = edits;
             try { Changed?.Invoke(); }
             finally { RefreshingEdits = null; }
-        };
+        }
         var settingsPath = Path.Combine(root, "settings.json");
         var newProfile = !File.Exists(settingsPath) && !Directory.Exists(Path.Combine(root, "profiles"));
         var saved = File.Exists(settingsPath) ? File.ReadAllText(settingsPath) : null;
@@ -330,9 +339,9 @@ public sealed partial class DeskController : IDisposable
         Store.SavePlacements(placements, stack);
         var previousTop = target.NoteId;
         target.StackId = stack.Id;
-        ReconcileWindows(animateOpening: false);
-        if (preview != null) target.SettleOnStack(previousTop, preview.PaperScreenBounds(), PaperPose.Flat);
-        Changed?.Invoke();
+        ReconcileWindows(animateOpening: false, sheetLanding: preview == null ? null :
+            (target, previousTop, preview.PaperScreenBounds(), PaperPose.Flat));
+        if (target.Landing == null) Changed?.Invoke();
         return true;
     }
 
@@ -525,8 +534,8 @@ public sealed partial class DeskController : IDisposable
             revealed.IsHitTestVisible = true;
             RegisterSticky(revealed);
         }
-        ReconcileWindows(animateOpening: false);
-        if (target != null && previousTop is Guid oldTop) target.SettleOnStack(oldTop, incomingBounds, incomingPose);
+        ReconcileWindows(animateOpening: false, sheetLanding: target != null && previousTop is Guid oldTop
+            ? (target, oldTop, incomingBounds, incomingPose) : null);
     }
 
     private bool IsLiveSheet(StickyWindow window) => Store.GetPlacement(window.NoteId).Visible &&
@@ -682,13 +691,28 @@ public sealed partial class DeskController : IDisposable
         SelectTop(group, id);
         ReconcileWindows(group, direction);
     }
-    public void HideSticky(Guid id) { if (stickies.TryGetValue(id, out var w)) w.Flush(); Store.SavePlacement(Store.GetPlacement(id) with { Visible = false }); ReconcileWindows(); }
+    public void HideSticky(Guid id)
+    {
+        if (stickies.TryGetValue(id, out var w)) w.Flush();
+        try { Store.SavePlacement(Store.GetPlacement(id) with { Visible = false }); }
+        catch (Exception error) when (error is Microsoft.Data.Sqlite.SqliteException or IOException or UnauthorizedAccessException)
+        {
+            ReportPositionError(error);
+            return;
+        }
+        ReconcileWindows();
+    }
     public void CloseStack(Guid group)
     {
         if (!Settings.StackedNotes) return;
         foreach (var w in stickies.Values.Where(w => w.StackId == group)) w.Flush();
         var placements = StackNotes(group).Select(note => Store.GetPlacement(note.Id) with { Visible = false }).ToList();
-        Store.SavePlacements(placements);
+        try { Store.SavePlacements(placements); }
+        catch (Exception error) when (error is Microsoft.Data.Sqlite.SqliteException or IOException or UnauthorizedAccessException)
+        {
+            ReportPositionError(error);
+            return;
+        }
         minimizedStacks.Remove(group);
         ReconcileWindows();
     }
@@ -800,21 +824,22 @@ public sealed partial class DeskController : IDisposable
     }
     public void FlushWindows() { foreach (var w in stickies.Values.ToList()) w.Flush(); }
 
-    internal NoteDraft? UnsavedDraft(NoteStore store, Guid id) => unsavedEdits.GetValueOrDefault((store, id))?.Draft;
+    internal NoteDraft? UnsavedDraft(NoteStore store, Guid id) =>
+        unsavedEdits.LastOrDefault(edit => edit.Store == store && edit.Id == id).Window?.Draft;
 
     internal void SaveEditorText(NoteStore store, Guid id, string? title, string? body, string shownTitle, string shownBody,
         IReadOnlyDictionary<Guid, NoteImageLayout>? layouts = null)
     {
         if (title == null && body == null) return;
         var draft = new NoteDraft(title, body, shownTitle, shownBody, layouts);
-        var pending = UnsavedDraft(store, id);
-        SaveDraft(store, id, pending == null ? draft : pending.Add(draft));
+        // Two editors may both have started from the persisted text. Only merge a continuation.
+        var existing = unsavedEdits.LastOrDefault(edit => edit.Store == store && edit.Id == id &&
+            edit.Window.Draft.CanContinueWith(draft)).Window;
+        SaveDraft(store, id, existing?.Draft.Add(draft) ?? draft, existing);
     }
 
-    private void SaveDraft(NoteStore store, Guid id, NoteDraft draft)
+    private void SaveDraft(NoteStore store, Guid id, NoteDraft draft, UnsavedNoteWindow? existing)
     {
-        var key = (store, id);
-        var existing = unsavedEdits.GetValueOrDefault(key);
         try
         {
             if (store != Store || !store.SaveText(id, draft.Title, draft.Body, draft.ShownTitle, draft.ShownBody, draft.Layouts))
@@ -825,15 +850,20 @@ public sealed partial class DeskController : IDisposable
         {
             if (existing != null) { existing.UpdateDraft(draft); return; }
             ErrorLog.Write(DataRoot, ErrorLog.Area.Save, error);
-            var recovery = new UnsavedNoteWindow(draft, () =>
-            {
-                if (unsavedEdits.TryGetValue(key, out var window)) SaveDraft(store, id, window.Draft);
-            });
-            unsavedEdits.Add(key, recovery);
-            recovery.Closed += (_, _) => unsavedEdits.Remove(key);
+            var recovery = new UnsavedNoteWindow(draft, window => SaveDraft(store, id, window.Draft, window));
+            unsavedEdits.Add((store, id, recovery));
+            recovery.Closed += (_, _) => unsavedEdits.Remove((store, id, recovery));
             recovery.Show();
         }
     }
+    internal bool TryEndSession()
+    {
+        FlushWindows();
+        if (HasUnsavedEdits) return false;
+        PrepareForExit();
+        return true;
+    }
+
     internal void PrepareForExit()
     {
         foreach (var window in stickies.Values) window.PreservePlacementOnClose();
@@ -841,10 +871,11 @@ public sealed partial class DeskController : IDisposable
     }
     internal void Exit()
     {
+        FlushWindows();
         if (HasUnsavedEdits &&
             MessageBox.Show(L.T("Есть несохранённые черновики. Завершить работу PaperDesk?"), "PaperDesk", MessageBoxButton.YesNo,
                 MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
-        foreach (var window in unsavedEdits.Values.ToArray()) window.Complete();
+        foreach (var edit in unsavedEdits.ToArray()) edit.Window.Complete();
         PrepareForExit();
         Application.Current.Shutdown();
     }
@@ -858,7 +889,8 @@ public sealed partial class DeskController : IDisposable
         stickies.Clear();
     }
     private void ReconcileWindows(Guid? turningStack = null, int turnDirection = 0, bool animateOpening = true,
-        (Guid Id, Vector? Direction)? clipLanding = null)
+        (Guid Id, Vector? Direction)? clipLanding = null,
+        (StickyWindow Target, Guid Previous, Rect From, PaperPose Pose)? sheetLanding = null)
     {
         if (draggedSheet != null || (notesSuppressed && clipLanding == null && stickies.Count == 0)) return;
         var groups = VisibleNotes()
@@ -888,7 +920,7 @@ public sealed partial class DeskController : IDisposable
             if (top != null && top.NoteId != active.Id)
             {
                 var previous = top.NoteId;
-                if (top.TrySwitchNote(active.Id, turningStack == group ? turnDirection : 0))
+                if (top.TrySwitchNote(active.Id, turningStack == group ? turnDirection : 0, notes))
                 {
                     stickies.Remove(previous);
                     stickies.Add(active.Id, top);
@@ -898,6 +930,8 @@ public sealed partial class DeskController : IDisposable
             top ??= CreateSticky(active.Id, animateOpening);
             if (!minimizedStacks.Contains(group) && !top.IsVisible) top.Show();
             top.RefreshContent(notes);
+            if (sheetLanding is { } landing && top == landing.Target)
+                top.SettleOnStack(landing.Previous, landing.From, landing.Pose, notes);
         }
         foreach (var id in loose)
         {

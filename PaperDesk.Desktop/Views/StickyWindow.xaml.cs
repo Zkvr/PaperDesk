@@ -378,6 +378,7 @@ public partial class StickyWindow : Window
     private bool MotionEnabled => desk.Settings.Animations && SystemParameters.ClientAreaAnimation;
 
     private Window? landing;
+    internal Window? Landing => landing;
     private readonly MatrixTransform clipLandingTransform = new();
     private bool settlingClip;
     internal PaperPose CurrentPaperPose { get; private set; }
@@ -401,7 +402,7 @@ public partial class StickyWindow : Window
         }
     }
 
-    internal void SettleOnStack(Guid previous, Rect from, PaperPose pose)
+    internal void SettleOnStack(Guid previous, Rect from, PaperPose pose, IReadOnlyList<Note>? notes = null)
     {
         if (!MotionEnabled || !IsVisible || from.IsEmpty) return;
         ResetPaperMotion();
@@ -424,7 +425,7 @@ public partial class StickyWindow : Window
             preview.Width = Width;
             preview.Height = Height;
             if (id == NoteId) preview.StackId = StackId;
-            preview.RefreshContent();
+            preview.RefreshContent(id == NoteId ? notes : null);
             var paper = preview.Paper;
             preview.FlatFace.Children.Remove(paper);
             preview.Close();
@@ -604,14 +605,14 @@ public partial class StickyWindow : Window
 
     public bool IsCrumpling => Crumple.IsPlaying;
 
-    internal bool TrySwitchNote(Guid id, int direction)
+    internal bool TrySwitchNote(Guid id, int direction, IReadOnlyList<Note> notes)
     {
         if (IsCrumpling || id == NoteId) return false;
         CloseTools();
         BodyBox.EndEdit();
         Flush();
         ResetPaperMotion();
-        if (!DisplayNote(id)) return false;
+        if (!DisplayNote(id, notes)) return false;
         var switched = AdoptRevealedNote(id);
         if (switched && direction != 0 && IsVisible && MotionEnabled)
             dragResponse.Land(new PaperPose(new Point(direction > 0 ? .18 : .82, .18),

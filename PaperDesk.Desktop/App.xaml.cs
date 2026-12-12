@@ -53,7 +53,7 @@ public partial class App : Application
     protected override void OnSessionEnding(SessionEndingCancelEventArgs e)
     {
         base.OnSessionEnding(e);
-        if (!e.Cancel) Controller?.PrepareForExit();
+        if (!e.Cancel && Controller != null && !Controller.TryEndSession()) e.Cancel = true;
     }
     protected override void OnExit(ExitEventArgs e)
     {
