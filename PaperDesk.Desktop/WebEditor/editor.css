@@ -1,6 +1,7 @@
 html { color-scheme: light; scrollbar-width: thin; scrollbar-color: #74634780 transparent; }
 body { margin: 0; background: transparent; color: #302d29; font: 16px/1.45 "Segoe UI", sans-serif; }
 [hidden] { display: none !important; }
+#size-warning { position: sticky; top: 0; z-index: 3; background: #ffe4ba; color: #562800; padding: 6px; font: 14px/1.35 "Segoe UI", sans-serif; }
 .tiptap { min-height: calc(100vh - 4px); padding: 1px 5px 3px 2px; box-sizing: border-box; outline: none; overflow-wrap: anywhere; }
 .tiptap p, .tiptap h1, .tiptap h2, .tiptap h3 { margin: 0; }
 .tiptap :is(h1,h2,h3) { font-size: 1.12em; font-weight: 650; }

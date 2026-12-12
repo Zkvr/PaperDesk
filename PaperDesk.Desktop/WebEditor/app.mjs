@@ -5,6 +5,7 @@ import { createDocumentCodec } from './document.mjs'
 const bridge = window.chrome?.webview
 const codec = createDocumentCodec(crypto.randomUUID())
 const menu = document.querySelector('#menu')
+const sizeWarning = document.querySelector('#size-warning')
 let scope, loading = false, allowedImages = new Set(), readOnly = true, sentBody
 const send = (type, data = {}) => bridge?.postMessage({ type, revision: scope?.revision, ...data })
 const label = (ru, en) => scope?.russian ? ru : en
@@ -75,11 +76,21 @@ const editor = new Editor({
     const saved = codec.write(current.getJSON(), scope.images)
     const newline = scope.body.includes('\r\n') ? '\r\n' : '\n'
     const body = saved.body.replace(/\n/g, newline)
+    sizeWarning.hidden = true
     if (body === sentBody && JSON.stringify(saved.images) === JSON.stringify(scope.images)) return
-    const before = sentBody
+    const change = { type: 'change', revision: scope.revision, images: saved.images, body, before: sentBody }
+    // Each UTF-16 code unit needs at most six JSON characters. Skip the extra pass for small edits.
+    if ((body.length + sentBody.length) * 6 + 4096 > scope.maxChangeChars &&
+        JSON.stringify(change).length > scope.maxChangeChars) {
+      sizeWarning.textContent = label(
+        'Правка не сохранена. Скопируйте текст перед закрытием или сократите его.',
+        'Edit too large to save. Copy your text before closing or shorten it.')
+      sizeWarning.hidden = false
+      return
+    }
+    bridge?.postMessage(change)
     sentBody = body
     scope.images = saved.images
-    send('change', { ...saved, body, before })
   },
 })
 
@@ -87,6 +98,7 @@ function load(message) {
   const same = scope?.revision === message.revision
   const selection = same ? editor.state.selection.from : 0
   const alreadyCurrent = same && sentBody === message.body && JSON.stringify(scope.images) === JSON.stringify(message.images)
+  if (!alreadyCurrent) sizeWarning.hidden = true
   scope = message
   sentBody = message.body
   readOnly = !message.editable

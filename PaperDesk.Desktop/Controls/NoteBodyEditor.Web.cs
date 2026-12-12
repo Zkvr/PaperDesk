@@ -14,6 +14,8 @@ public sealed partial class NoteBodyEditor
     private const string EditorOrigin = "https://paperdesk-editor.invalid";
     private const string EditorPage = EditorOrigin + "/index.html";
     private const int MaxWebMessage = (BrowserImageDrop.MaxInputBytes + 2) / 3 * 4 + 4096;
+    // Text edits carry both the displayed and edited Markdown, plus JSON and image layouts.
+    private const int MaxChangeChars = 2 * NoteStore.MaxTextImportMiB * 1024 * 1024 + 64 * 1024;
     private static readonly JsonSerializerOptions WebJson = new(JsonSerializerDefaults.Web);
     private WebView2CompositionControl? webEditor;
     private DispatcherTimer? webStartupTimeout;
@@ -224,7 +226,7 @@ public sealed partial class NoteBodyEditor
 
     private string WebLoad(WebDocument document, bool editable) => JsonSerializer.Serialize(new
     {
-        type = "load", revision = document.Revision, body = document.Body,
+        type = "load", revision = document.Revision, body = document.Body, maxChangeChars = MaxChangeChars,
         images = document.Store.ImageLayouts(document.Id).Select(picture => WebPicture.From(picture.Id, picture.Layout)).ToArray(),
         editable, font = FontFamily.Source, fontSize = FontSize, canSearch = webSearch != null,
         russian = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "ru"
@@ -245,10 +247,13 @@ public sealed partial class NoteBodyEditor
 
     private void ReceiveWebMessage(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
     {
-        if (e.Source != EditorPage || e.WebMessageAsJson.Length > MaxWebMessage || webEditor == null) return;
+        if (e.Source != EditorPage || webEditor == null) return;
+        var json = e.WebMessageAsJson;
+        if (json.Length > MaxChangeChars) return;
         WebMessage? message;
-        try { message = JsonSerializer.Deserialize<WebMessage>(e.WebMessageAsJson, WebJson); }
+        try { message = JsonSerializer.Deserialize<WebMessage>(json, WebJson); }
         catch (JsonException) { return; }
+        if (json.Length > MaxWebMessage && message?.Type != "change") return;
         if (message?.Type == "ready" && !IsWebActive)
         {
             StopWebStartupTimeout();

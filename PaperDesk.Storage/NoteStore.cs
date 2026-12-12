@@ -8,7 +8,7 @@ namespace PaperDesk.Storage;
 /// <summary>One isolated account database. Notes and immutable outgoing snapshots commit together.</summary>
 public sealed class NoteStore : INoteStore, IDisposable
 {
-    private const int MaxTextImportMiB = 16;
+    public const int MaxTextImportMiB = 16;
     private readonly SqliteConnection db;
     private readonly object gate = new();
     private readonly Guid owner;

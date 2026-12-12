@@ -71,6 +71,7 @@ static partial class UiChecks
         if (args is ["--clip-gesture"]) { CheckClipGesture(); return 0; }
         if (args is ["--windows-shell", var shellFolder]) return WindowsShellChecks.CheckDesktop(shellFolder);
         if (args is ["--tray-exit", var trayFolder]) return WindowsShellChecks.CheckTrayExit(trayFolder);
+        if (args is ["--large-web", var largeFolder]) return WebEditorChecks.RunLarge(largeFolder);
         if (args is ["--editor-lifetime", var lifetimeFolder]) return WebEditorChecks.RunLifetime(lifetimeFolder);
         if (args is ["--web-editor", var editorFolder]) return WebEditorChecks.Run(editorFolder);
         if (args is ["--web-editor-fallback", var fallbackFolder]) return WebEditorChecks.Run(fallbackFolder, withoutRuntime: true);
@@ -604,6 +605,8 @@ static partial class UiChecks
         var note = new Note();
         desk.Store.Save(note);
         var manager = new ManagerWindow(desk) { ShowActivated = false };
+        // Keep the wide-editor fixture at its declared width even on a narrow test desktop.
+        manager.MinWidth = manager.Width;
         manager.Show();
         try
         {

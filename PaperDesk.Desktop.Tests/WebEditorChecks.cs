@@ -21,6 +21,60 @@ using PaperDesk.Desktop.Views;
 
 static class WebEditorChecks
 {
+    public static int RunLarge(string folder) => RunOnDispatcher(async () =>
+    {
+        foreach (int mib in new[] { 1, 14 })
+        {
+            var profile = Path.Combine(folder, Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(profile);
+            var file = Path.Combine(profile, "import.txt");
+            var code = string.Join('\n', Enumerable.Repeat(new string('x', 1023), mib * 1024 - 1));
+            var previous = "Title\n\n```\n" + code + "\n```";
+            var expected = "Z" + previous;
+            File.WriteAllText(file, previous);
+            Guid id;
+            using (var desk = new DeskController(profile))
+            {
+                Require(desk.Store.ImportFiles([file]) == 1, "import");
+                var original = desk.Store.All().Single().Note;
+                id = original.Id;
+                Require(original.Body == previous, "imported text");
+                var body = new NoteBodyEditor();
+                var pictures = new NotePictures();
+                var window = new Window { Width = 820, Height = 410, Content = body, ShowActivated = false };
+                pictures.ConnectDrop(body, body);
+                pictures.Bind(desk.Store, id, true);
+                body.EnableWebEditor(desk, () => { });
+                window.Show();
+                try
+                {
+                    var host = await Browser(body);
+                    var bridge = host.CoreWebView2;
+                    var reply = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+                    bridge.WebMessageReceived += (_, e) =>
+                    {
+                        var json = e.WebMessageAsJson;
+                        if (json.Length > previous.Length) reply.TrySetResult(json.Length);
+                    };
+                    await Until(async () => await Eval(host, "document.querySelector('.tiptap code')?.textContent.length") == code.Length.ToString(), "loaded browser document");
+                    Console.WriteLine($"Ready {mib} MiB in WebView2 {bridge.Environment.BrowserVersionString}");
+                    await Eval(host, "(()=>{const p=document.querySelector('.tiptap'); p.focus(); getSelection().collapse(p.querySelector('p').firstChild,0)})()");
+                    await bridge.CallDevToolsProtocolMethodAsync("Input.insertText", "{\"text\":\"Z\"}");
+                    await Until(async () => await Eval(host, "document.querySelector('.tiptap').textContent.startsWith('Z')") == "true", "renderer edit visible");
+                    int size = await reply.Task.WaitAsync(TimeSpan.FromSeconds(25));
+                    await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                    Require(desk.Store.Find(id)!.Note.Body == expected, $"WebView2 edit lost at {size} characters");
+                    Console.WriteLine($"PASS editor sent {size} characters, edit persisted");
+                }
+                finally { window.Close(); }
+            }
+            using var next = new DeskController(profile);
+            var result = next.Store.Find(id)!.Note.Body;
+            Console.WriteLine($"Reopened {mib} MiB. MatchesOriginal={result == previous}, MatchesEdited={result == expected}");
+            Require(result == expected, "The edit visible in WebView2 must survive close and reopen");
+        }
+    });
+
     public static int Run(string folder, bool withoutRuntime = false, bool preferNative = false)
     {
         Trace.Listeners.Add(new ConsoleTraceListener());
