@@ -95,8 +95,7 @@ public partial class StickyWindow : Window
             layerTimer.Stop();
             positionTimer.Stop();
             Flush();
-            SavePosition();
-            if (!controllerClose) desk.Store.SavePlacement(desk.Store.GetPlacement(NoteId) with { Visible = false });
+            SavePosition(hide: !controllerClose);
         };
         PreviewKeyDown += (_, e) =>
         {
@@ -294,7 +293,27 @@ public partial class StickyWindow : Window
         shownBody = BodyBox.Text;
     }
     private void SchedulePosition() { if (!loading && !dragging) { positionTimer.Stop(); positionTimer.Start(); } }
-    private void SavePosition() { if (!IsLoaded || dragging) return; if (StackId is Guid group) { desk.SaveStackBounds(group, Left, Top, Width, Height); return; } var p = desk.Store.GetPlacement(NoteId); if (Math.Abs(p.X - Left) + Math.Abs(p.Y - Top) + Math.Abs(p.Width - Width) + Math.Abs(p.Height - Height) > .5) desk.Store.SavePlacement(p with { X = Left, Y = Top, Width = Width, Height = Height }); }
+    private void SavePosition(bool hide = false)
+    {
+        try
+        {
+            if (IsLoaded && !dragging)
+            {
+                if (StackId is Guid group) desk.SaveStackBounds(group, Left, Top, Width, Height);
+                else
+                {
+                    var p = desk.Store.GetPlacement(NoteId);
+                    if (Math.Abs(p.X - Left) + Math.Abs(p.Y - Top) + Math.Abs(p.Width - Width) + Math.Abs(p.Height - Height) > .5)
+                        desk.Store.SavePlacement(p with { X = Left, Y = Top, Width = Width, Height = Height });
+                }
+            }
+            if (hide) desk.Store.SavePlacement(desk.Store.GetPlacement(NoteId) with { Visible = false });
+        }
+        catch (Exception error) when (error is Microsoft.Data.Sqlite.SqliteException or System.IO.IOException or UnauthorizedAccessException)
+        {
+            desk.ReportPositionError(error);
+        }
+    }
     public void EnsureOnScreen()
     {
         if (!IsVisible || dragging || PresentationSource.FromVisual(this) is not HwndSource source) return;

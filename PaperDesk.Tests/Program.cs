@@ -7,6 +7,53 @@ if (args is ["--interrupted-write", var interruptedPath])
 
 var tests = new (string Name, Action Run)[]
 {
+    ("Keeping both versions preserves the local clip after purging the other version", () => WithStore(store => {
+        var png = TestPng();
+        var id = store.CreateClip(png, new Placement { Color = "#B7DBDA" });
+        store.SaveText(id, null, "Local caption", "", "");
+        var original = store.ImageIds(id).Single();
+        var operation = store.Pending().Single();
+        store.SetConflict(operation, operation.Note with { Revision = 2, DeletedAt = DateTimeOffset.UtcNow });
+        store.Resolve(id, "both");
+        store.PurgeTrash([id]);
+        var copy = store.All().Single().Note;
+        Equal(true, copy.IsClip && copy.Id != id && copy.DeletedAt == null);
+        Equal("Local caption", copy.Body);
+        Equal(1, store.ImageIds(copy.Id).Count);
+        var image = store.ImageIds(copy.Id).Single();
+        Equal(true, image != original);
+        Equal("#B7DBDA", store.GetPlacement(copy.Id).Color);
+        Equal(false, store.GetPlacement(copy.Id).Visible);
+        WithStore(restored => {
+            restored.Import(store.Export());
+            var imported = restored.ImageLayouts(copy.Id).Single();
+            Equal(true, imported.Id != image);
+            Equal(true, png.SequenceEqual(restored.ReadImage(copy.Id, imported.Id)!));
+            Equal(ImageTextMode.Inline, imported.Layout!.Mode);
+        });
+    })),
+    ("Stack-only changes invalidate backups without refreshing windows or queuing notes", () => WithStore(store => {
+        var changed = 0;
+        var updated = 0;
+        store.Changed += () => changed++;
+        store.Updated += _ => updated++;
+        store.SaveStack(new DesktopStack(Guid.NewGuid(), "New name", 0, 0, 300, 240));
+        Equal(1, changed);
+        Equal(0, updated);
+        Equal(0, store.Pending().Count);
+    })),
+    ("Backup placements follow note order, distinguish default and loose and skip orphans", () => WithStore(store => {
+        var loose = new Note();
+        var stacked = new Note();
+        store.Save(loose);
+        store.Save(stacked);
+        store.SavePlacement(new Placement { NoteId = stacked.Id, StackId = Guid.Empty });
+        store.SavePlacement(new Placement { NoteId = Guid.NewGuid() });
+        var backup = Json.Read<Backup>(store.Export());
+        Equal(true, backup.Notes.Select(n => n.Id).SequenceEqual(backup.Placements.Select(p => p.NoteId)));
+        Equal(null, backup.Placements.Single(p => p.NoteId == loose.Id).StackId);
+        Equal(Guid.Empty, backup.Placements.Single(p => p.NoteId == stacked.Id).StackId);
+    })),
     ("Damaged PNGs in a backup are rejected without importing any notes", () => WithPath(path => {
         using var store = new NoteStore(path);
         var existing = new Note { Body = "Existing note" };

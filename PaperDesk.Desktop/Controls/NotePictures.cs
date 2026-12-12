@@ -19,6 +19,7 @@ public sealed class NotePictures : Canvas
 
     public NotePictures()
     {
+        ShowError = message => MessageBox.Show(Window.GetWindow(this), L.T(message), "PaperDesk");
         ClipToBounds = true;
         Focusable = false;
         SizeChanged += (_, _) => RefreshOverlays();
@@ -514,7 +515,7 @@ public sealed class NotePictures : Canvas
         catch (ExternalException) { ShowError("Буфер обмена занят. Попробуйте ещё раз."); }
     }
 
-    private static bool IsImageError(Exception error) => error is IOException or UnauthorizedAccessException
+    private static bool IsImageError(Exception error) => error is IOException or InvalidDataException or UnauthorizedAccessException
         or NotSupportedException or ArgumentException or FormatException or ExternalException;
 
     private static void AddMenuItem(ContextMenu menu, string label, Action action)
@@ -524,5 +525,5 @@ public sealed class NotePictures : Canvas
         menu.Items.Add(item);
     }
 
-    private void ShowError(string message) => MessageBox.Show(Window.GetWindow(this), L.T(message), "PaperDesk");
+    internal Action<string> ShowError { get; set; }
 }

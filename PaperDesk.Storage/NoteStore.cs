@@ -103,19 +103,23 @@ public sealed class NoteStore : INoteStore, IDisposable
             };
             copyId = copy.Id;
             SaveInternal(copy);
-            PutPlacement(GetPlacement(id) with
-            {
-                NoteId = copyId, StackId = null, Visible = false, Favorite = false, Topmost = false
-            });
-            foreach (var (imageId, layout) in ImageLayouts(id))
-            {
-                var png = ReadImage(id, imageId) ?? throw new InvalidDataException("Missing attachment during duplication.");
-                PutImage(new NoteImage(copyId, Guid.NewGuid(), png, layout));
-            }
+            CopyPresentation(id, copyId);
             tx.Commit();
         }
         Notify();
         return copyId;
+    }
+    private void CopyPresentation(Guid id, Guid copyId)
+    {
+        PutPlacement(GetPlacement(id) with
+        {
+            NoteId = copyId, StackId = null, Visible = false, Favorite = false, Topmost = false
+        });
+        foreach (var (imageId, layout) in ImageLayouts(id))
+        {
+            var png = ReadImage(id, imageId) ?? throw new InvalidDataException("Missing attachment during duplication.");
+            PutImage(new NoteImage(copyId, Guid.NewGuid(), png, layout));
+        }
     }
     public bool SaveText(Guid id, string? title, string? body, string shownTitle, string shownBody,
         IReadOnlyDictionary<Guid, NoteImageLayout>? imageLayouts = null)
@@ -333,7 +337,17 @@ public sealed class NoteStore : INoteStore, IDisposable
             var remote = current.Conflict ?? throw new InvalidOperationException(L.T("Нет конфликта"));
             Recover(current.Note); Recover(remote); RemoveOutgoing(id);
             if (choice == "local") { var next = current with { Note = current.Note with { Revision = remote.Revision }, Conflict = null, Generation = current.Generation + 1 }; Put(next); Enqueue(next); }
-            else { Put(current with { Note = remote, Dirty = false, Conflict = null }); if (choice == "both") SaveInternal(current.Note with { Id = Guid.NewGuid(), Revision = 0, Title = current.Note.Title + L.T(" (локальная копия)"), DeletedAt = null }); }
+            else
+            {
+                Put(current with { Note = remote, Dirty = false, Conflict = null });
+                if (choice == "both")
+                {
+                    var copy = current.Note with { Id = Guid.NewGuid(), Revision = 0,
+                        Title = current.Note.Title + L.T(" (локальная копия)"), DeletedAt = null };
+                    SaveInternal(copy);
+                    CopyPresentation(id, copy.Id);
+                }
+            }
             tx.Commit();
         }
         Notify();
@@ -380,6 +394,8 @@ public sealed class NoteStore : INoteStore, IDisposable
     public void SaveStack(DesktopStack stack)
     {
         lock (gate) PutStack(stack);
+        // Stack geometry belongs in backups. The controller already reconciles affected windows.
+        Changed?.Invoke();
     }
     private void PutStack(DesktopStack stack)
     {
@@ -569,7 +585,9 @@ public sealed class NoteStore : INoteStore, IDisposable
             while (pictureRows.Read())
                 images.Add(new NoteImage(Guid.Parse(pictureRows.GetString(0)), Guid.Parse(pictureRows.GetString(1)),
                     (byte[])pictureRows[2], ReadImageLayout(pictureRows, 3)));
-            return new Backup(1, DateTimeOffset.UtcNow, notes, notes.Select(n => GetPlacement(n.Id)).ToList(), recovery,
+            var placements = AllPlacements();
+            return new Backup(1, DateTimeOffset.UtcNow, notes, notes.Select(n =>
+                placements.GetValueOrDefault(n.Id) ?? new Placement { NoteId = n.Id, StackId = null }).ToList(), recovery,
                 AllStacks().ToList(), images.Count == 0 ? null : images);
         }
     }

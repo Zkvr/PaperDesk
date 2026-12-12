@@ -63,6 +63,14 @@ static class UsabilityChecks
                     "Enter in search must open its first matching note.");
                 var body = (NoteBodyEditor)manager.FindName("EditBody");
                 Require(body.FontSize == 24 && body.Text == favorite.Body, "The manager must use the note's saved typography.");
+                desk.Store.SaveText(favorite.Id, null, "Fresh text", favorite.Title, favorite.Body);
+                search.Text = "Fresh text";
+                Require(cards.Items.Count == 1 && ((NoteCard)cards.Items[0]).Id == favorite.Id,
+                    "Search must include edits before the deferred refresh.");
+                Click((Button)manager.FindName("NewNoteButton"));
+                Require(search.Text == "" && cards.SelectedItem is NoteCard created &&
+                    created.Id != favorite.Id && created.Id != ordinary.Id && desk.Store.Find(created.Id) != null,
+                    "Creating a note while searching must clear the filter and select the new note.");
 
                 var group = desk.CreateStack("Synthetic stack");
                 desk.AssignStack([favorite.Id], group);
@@ -75,7 +83,26 @@ static class UsabilityChecks
         }
         Console.WriteLine("PASS keyboard search, pinned favorites, saved typography and bulk stack extraction");
         CheckWriteRecovery(root);
+        CheckStackBackup(root);
         return 0;
+    }
+
+    private static void CheckStackBackup(string root)
+    {
+        using var desk = new DeskController(Path.Combine(root, Guid.NewGuid().ToString("N")));
+        var id = desk.CreateStack("First");
+        desk.Store.Save(new Note { Body = "Backup fixture" });
+        var now = DateTimeOffset.UtcNow;
+        desk.QueueBackup(now).GetAwaiter().GetResult();
+        desk.RenameStack(id, "Second");
+        desk.QueueBackup(now.AddMinutes(59)).GetAwaiter().GetResult();
+        Require(Directory.GetFiles(desk.BackupFolder, "*.json").Length == 1, "Respect the hourly interval.");
+        desk.QueueBackup(now.AddHours(1)).GetAwaiter().GetResult();
+        desk.QueueBackup(now.AddHours(2)).GetAwaiter().GetResult();
+        var files = Directory.GetFiles(desk.BackupFolder, "*.json").Order(StringComparer.Ordinal).ToArray();
+        Require(files.Length == 2 && Json.Read<Backup>(File.ReadAllText(files[1])).Stacks!.Single(s => s.Id == id).Name == "Second",
+            "A stack-only edit must reach the next automatic backup exactly once.");
+        Console.WriteLine("PASS backup notices a stack-only edit and retries after the hourly limit");
     }
 
     private static void CheckWriteRecovery(string root)

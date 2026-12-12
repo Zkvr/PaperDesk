@@ -57,6 +57,8 @@ static partial class UiChecks
         if (englishAppearance || args is ["--appearance", _]) return CheckAppearance(args[1], englishAppearance);
         if (args is ["--paper-bend", var bendFolder]) { CheckPaperBend(bendFolder, captureMotion: true); return 0; }
         if (args is ["--performance", var performanceFolder]) return PerformanceChecks.Run(performanceFolder);
+        if (args is ["--library-performance", var library]) return PerformanceChecks.MeasureLibrary(library);
+        if (args is ["--landing-rate", _]) return PerformanceChecks.MeasureLanding();
         if (args is ["--idle-render", var idleFolder, "web" or "native", "software" or "default"])
             return PerformanceChecks.MeasureIdleRender(idleFolder, web: args[2] == "web", software: args[3] == "software");
         if (args is ["--manager-scale", var managerFolder]) return PerformanceChecks.CheckScrolling(managerFolder);
@@ -614,6 +616,12 @@ static partial class UiChecks
 
             var pictures = (NotePictures)manager.FindName("EditorPictures");
             var body = (NoteBodyEditor)manager.FindName("EditBody");
+            var errors = 0;
+            pictures.ShowError = _ => errors++;
+            foreach (var bytes in new[] { new byte[3], new byte[12] })
+                Require(pictures.TryAttach(new DataObject("PNG", bytes)), "Reject invalid PNG as a handled paste.");
+            Require(errors == 2 && desk.Store.ImageIds(note.Id).Count == 0,
+                "Invalid images must report an error without adding anything or closing the editor.");
             var bitmap = BitmapSource.Create(4, 4, 96, 96, PixelFormats.Bgr32, null, new byte[64], 16);
             Require(pictures.TryAttach(new DataObject(DataFormats.Bitmap, bitmap)), "Paste must accept a Windows bitmap");
             var originalId = desk.Store.ImageIds(note.Id).Single();
@@ -1135,6 +1143,31 @@ static partial class UiChecks
         source.DragFinished(null, origin);
         Require(Sheets().Single() == source && desk.StackNotes(Guid.Empty).Count == 3,
             "Cancelling the peel must return the sheet to its source stack");
+
+        using (var db = new Microsoft.Data.Sqlite.SqliteConnection("Pooling=false;Data Source=" +
+            Path.Combine(profile, "profiles", "local", "notes.db")))
+        {
+            db.Open();
+            using var cmd = db.CreateCommand();
+            cmd.CommandText = "CREATE TRIGGER reject_drop BEFORE INSERT ON placements BEGIN SELECT RAISE(ABORT,'fixture'); END";
+            cmd.ExecuteNonQuery();
+            var warnings = 0;
+            desk.ShowWarning = _ => warnings++;
+            var before = desk.StackNotes(Guid.Empty).Select(n => n.Id).ToArray();
+            var top = desk.Stack(Guid.Empty).ActiveNoteId;
+            source.DragStarted(wholeStack: false);
+            source.Left = origin.Right + 42;
+            Settle();
+            source.DragFinished(Center(source.PaperScreenBounds()), origin);
+            Settle();
+            Require(warnings == 1 && Sheets().Single() == source && Bounds(source) == origin &&
+                desk.Stack(Guid.Empty).ActiveNoteId == top && desk.StackNotes(Guid.Empty).Select(n => n.Id).SequenceEqual(before) &&
+                desk.Store.Find(source.NoteId)!.Note.Body == "Keep this text",
+                "Failed drop must warn once and restore the window, order, text and active sheet.");
+            cmd.CommandText = "DROP TRIGGER reject_drop";
+            cmd.ExecuteNonQuery();
+        }
+        Console.WriteLine("PASS failed drop restores the original stack and permits retry");
 
         source.DragStarted(wholeStack: false);
         source.Left = origin.Right + 42;

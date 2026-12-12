@@ -39,11 +39,12 @@ public partial class ManagerWindow : Window
         SizeChanged += (_, _) => UpdateEditorWidth();
         PreviewKeyDown += ManagerKeyDown;
     }
-    private void Refresh()
+    private void Refresh() => Refresh(filterOnly: false);
+    private void Refresh(bool filterOnly)
     {
         var previous = SelectedIds().ToHashSet();
         loading = true;
-        vm.Refresh(desk.RefreshingEdits);
+        vm.Refresh(desk.RefreshingEdits, filterOnly);
         if (vm.Filter == "conflict" && !vm.HasConflicts)
         {
             AllNotesSection.IsChecked = true;
@@ -286,7 +287,7 @@ public partial class ManagerWindow : Window
     private void MinimizeClick(object sender, RoutedEventArgs e) => SystemCommands.MinimizeWindow(this);
     private void MaximizeClick(object sender, RoutedEventArgs e) { if (WindowState == WindowState.Maximized) SystemCommands.RestoreWindow(this); else SystemCommands.MaximizeWindow(this); }
     private void CloseClick(object sender, RoutedEventArgs e) => Close();
-    private void SearchChanged(object sender, TextChangedEventArgs e) { if (vm != null) { vm.Search = SearchBox.Text; Refresh(); } }
+    private void SearchChanged(object sender, TextChangedEventArgs e) { if (vm != null) { vm.Search = SearchBox.Text; Refresh(filterOnly: true); } }
     internal void FocusSearch() { SearchBox.Focus(); SearchBox.SelectAll(); }
     private void SearchKeyDown(object sender, KeyEventArgs e)
     {
@@ -306,7 +307,7 @@ public partial class ManagerWindow : Window
         }
         e.Handled = true;
     }
-    private void SortChanged(object sender, SelectionChangedEventArgs e) { if (vm != null && Cards != null) { vm.Sort = SortBox.SelectedIndex; Refresh(); } }
+    private void SortChanged(object sender, SelectionChangedEventArgs e) { if (vm != null && Cards != null) { vm.Sort = SortBox.SelectedIndex; Refresh(filterOnly: true); } }
     private void NewClick(object sender, RoutedEventArgs e) => CreateNote();
     private void CreateNote()
     {

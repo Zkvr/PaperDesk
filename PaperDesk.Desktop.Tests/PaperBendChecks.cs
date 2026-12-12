@@ -76,8 +76,11 @@ static partial class UiChecks
         var startY = bent.RenderTransform.Value.OffsetY;
         var endY = Canvas.GetTop(stage.Children[0]);
         var captures = 0;
+        var frames = new List<double>();
         void Observe(object? sender, EventArgs args)
         {
+            var now = ((RenderingEventArgs)args).RenderingTime.TotalMilliseconds;
+            if (frames.Count == 0 || frames[^1] != now) frames.Add(now);
             var y = bent.RenderTransform.Value.OffsetY;
             if (!overlay.IsVisible || captures >= 3 || y > startY + (endY - startY) * captures * .45) return;
             stage.UpdateLayout();
@@ -89,6 +92,7 @@ static partial class UiChecks
             CompositionTarget.Rendering += Observe;
             limit.Start();
             System.Windows.Threading.Dispatcher.PushFrame(frame);
+            Console.WriteLine($"Landing frames (ms): {System.Text.Json.JsonSerializer.Serialize(frames.Select(t => t - frames[0]))}");
             Require(!overlay.IsVisible && captures == 3, "Stack landing must cross the release and contact positions, then remove its overlay");
         }
         finally

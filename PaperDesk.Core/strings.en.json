@@ -321,6 +321,7 @@
   "Копировать изображение": "Copy image",
   "Удалить изображение": "Remove image",
   "Не удалось прочитать изображение.": "Could not read the image.",
+  "Не удалось сохранить положение листа. Повторите действие.": "Could not save the sheet position. Try again.",
   "В заметке помещается до восьми изображений.": "A note can hold up to eight images.",
   "В копии есть повреждённые или слишком большие изображения.": "The backup contains damaged or oversized images.",
   "Буфер обмена занят. Попробуйте ещё раз.": "The clipboard is busy. Try again.",

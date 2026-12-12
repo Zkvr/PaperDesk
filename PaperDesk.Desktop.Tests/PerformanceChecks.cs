@@ -86,6 +86,107 @@ static class PerformanceChecks
         return 0;
     }
 
+    public static int MeasureLanding()
+    {
+        var owner = new Window { Width = 340, Height = 340, ShowActivated = false, ShowInTaskbar = false };
+        owner.Show();
+        try
+        {
+            var to = new Rect(owner.PointToScreen(new Point(20, 20)), new Size(280, 270));
+            var from = new Rect(to.X - 68, to.Y + 42, to.Width, to.Height);
+            for (int pass = 0; pass <= 4; pass++)
+            {
+                var overlay = StackLanding.Create(owner, from, to, PaperPose.Flat,
+                    new PaperSurface { Fill = Brushes.LightBlue },
+                    new PaperSurface { Fill = Brushes.LemonChiffon, Child = new TextBlock { Text = "Synthetic sheet" } });
+                var stage = (Canvas)overlay.Content;
+                var face = stage.Children.OfType<BentPaperView>().Single();
+                var target = Canvas.GetTop(stage.Children[0]);
+                var frame = new DispatcherFrame();
+                var times = new List<double>();
+                var contact = false;
+                var limit = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
+                limit.Tick += (_, _) => frame.Continue = false;
+                overlay.Closed += (_, _) => frame.Continue = false;
+                void Observe(object? sender, EventArgs e)
+                {
+                    if (!overlay.IsVisible) return;
+                    var now = ((RenderingEventArgs)e).RenderingTime.TotalMilliseconds;
+                    if (times.Count == 0 || times[^1] != now) times.Add(now);
+                    contact |= Math.Abs(face.RenderTransform.Value.OffsetY - target) < .01;
+                }
+                try
+                {
+                    overlay.Show();
+                    CompositionTarget.Rendering += Observe;
+                    limit.Start();
+                    Dispatcher.PushFrame(frame);
+                    if (overlay.IsVisible || times.Count == 0) throw new InvalidOperationException("Landing timed out.");
+                    Console.WriteLine(JsonSerializer.Serialize(new { pass, contact, ms = times.Select(t => t - times[0]) }));
+                }
+                finally
+                {
+                    limit.Stop();
+                    CompositionTarget.Rendering -= Observe;
+                    if (overlay.IsVisible) overlay.Close();
+                }
+            }
+        }
+        finally { owner.Close(); }
+        return 0;
+    }
+
+    public static int MeasureLibrary(string folder)
+    {
+        using var desk = new DeskController(folder);
+        desk.Start();
+        var manager = new ManagerWindow(desk) { Width = 1180, Height = 740, ShowActivated = false };
+        manager.Show();
+        try
+        {
+            var search = (TextBox)manager.FindName("SearchBox");
+            var vm = (ManagerViewModel)manager.DataContext;
+            var rows = desk.Store.All().Select(r => r.Note).ToArray();
+            string[] queries = ["synthetic", "note 1", "note 12", "no matches", "checklist", ""];
+            var expected = queries.Select(q => rows.Where(n => n.Title.Contains(q, StringComparison.CurrentCultureIgnoreCase)
+                || n.Body.Contains(q, StringComparison.CurrentCultureIgnoreCase)).Select(n => n.Id).ToArray()).ToArray();
+            using var process = Process.GetCurrentProcess();
+            var samples = new List<double>();
+            var exports = new List<double>();
+            long allocations = 0;
+            TimeSpan cpu = default;
+            for (int pass = 0; pass <= 6; pass++)
+            {
+                var before = process.TotalProcessorTime;
+                for (int i = 0; i < queries.Length; i++)
+                {
+                    var bytes = GC.GetAllocatedBytesForCurrentThread();
+                    var start = Stopwatch.GetTimestamp();
+                    search.Text = queries[i];
+                    manager.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+                    var ms = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+                    if (pass > 0)
+                    {
+                        allocations += GC.GetAllocatedBytesForCurrentThread() - bytes;
+                        samples.Add(ms);
+                    }
+                    if (!vm.Notes.Select(n => n.Id).SequenceEqual(expected[i]))
+                        throw new InvalidOperationException("Search results changed identity or order.");
+                }
+                if (pass > 0) cpu += process.TotalProcessorTime - before;
+                var tick = Stopwatch.GetTimestamp();
+                var snapshot = desk.Store.Export();
+                if (pass > 0) exports.Add(Stopwatch.GetElapsedTime(tick).TotalMilliseconds);
+                if (Json.Read<Backup>(snapshot).Placements.Count != rows.Length)
+                    throw new InvalidOperationException("Backup lost placements.");
+            }
+            Console.WriteLine(JsonSerializer.Serialize(new { Notes = rows.Length, SearchMs = samples, ExportMs = exports,
+                SearchCpuMs = cpu.TotalMilliseconds, SearchAllocatedBytes = allocations }));
+        }
+        finally { manager.Close(); }
+        return 0;
+    }
+
     public static int CheckScrolling(string folder)
     {
         using var desk = new DeskController(Path.Combine(folder, Guid.NewGuid().ToString("N")));

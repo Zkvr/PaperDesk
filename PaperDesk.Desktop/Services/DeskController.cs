@@ -17,6 +17,8 @@ public sealed partial class DeskController : IDisposable
     public string Status { get; private set; } = L.T("Локальный режим");
     public string StorageLocation => L.T("На этом компьютере");
     public event Action? Changed;
+    internal Action<string> ShowWarning { get; set; } = message =>
+        MessageBox.Show(message, "PaperDesk", MessageBoxButton.OK, MessageBoxImage.Warning);
     private readonly Dictionary<Guid, StickyWindow> stickies = new();
     private readonly HashSet<Guid> minimizedStacks = [];
     private StickyWindow? draggedSheet, revealedSheet, dropTarget;
@@ -33,6 +35,7 @@ public sealed partial class DeskController : IDisposable
     private readonly DispatcherTimer backupTimer;
     private Task? backupTask;
     private long changesSinceStart, backupRevision;
+    internal long LibraryRevision => Interlocked.Read(ref changesSinceStart);
     internal string BackupFolder { get; private set; } = "";
     private readonly object refreshGate = new();
     private readonly HashSet<Guid> editedNotes = [];
@@ -47,7 +50,7 @@ public sealed partial class DeskController : IDisposable
     {
         DataRoot = root; Directory.CreateDirectory(root);
         backupTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMinutes(1) };
-        backupTimer.Tick += (_, _) => QueueBackup();
+        backupTimer.Tick += (_, _) => QueueBackup(DateTimeOffset.UtcNow);
         refresh = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(180) };
         refresh.Tick += (_, _) =>
         {
@@ -130,25 +133,22 @@ public sealed partial class DeskController : IDisposable
         Store = new NoteStore(Path.Combine(folder, "notes.db"), user);
         BackupFolder = Path.Combine(folder, "backups");
         Interlocked.Increment(ref changesSinceStart);
-        Store.Updated += StoreChanged;
-    }
-    private void StoreChanged(Guid? editedId)
-    {
-        Interlocked.Increment(ref changesSinceStart);
-        QueueRefresh(editedId);
+        Store.Changed += () => Interlocked.Increment(ref changesSinceStart);
+        Store.Updated += QueueRefresh;
     }
 
-    private void QueueBackup()
+    internal Task QueueBackup(DateTimeOffset now)
     {
-        var revision = Interlocked.Read(ref changesSinceStart);
-        if (disposed || revision == Interlocked.Read(ref backupRevision) || backupTask is { IsCompleted: false }) return;
+        var revision = LibraryRevision;
+        if (disposed || revision == Interlocked.Read(ref backupRevision)) return Task.CompletedTask;
+        if (backupTask is { IsCompleted: false }) return backupTask;
         var store = Store;
         var folder = BackupFolder;
-        backupTask = Task.Run(() =>
+        return backupTask = Task.Run(() =>
         {
             try
             {
-                if (ProfileBackups.Capture(store, folder, DateTimeOffset.UtcNow))
+                if (ProfileBackups.Capture(store, folder, now))
                     Interlocked.Exchange(ref backupRevision, revision);
             }
             catch (ObjectDisposedException) { } // The application closed before the backup began.
@@ -499,13 +499,15 @@ public sealed partial class DeskController : IDisposable
             stacks.Add(Stack(originStack) with { ActiveNoteId = revealed.NoteId });
 
         try { Store.SavePlacements(placements, stacks.ToArray()); }
-        catch
+        catch (Exception error)
         {
             revealed?.CloseFromController();
             source.Left = origin.Left;
             source.Top = origin.Top;
             ReconcileWindows(animateOpening: false);
-            throw;
+            if (error is not (Microsoft.Data.Sqlite.SqliteException or IOException or UnauthorizedAccessException)) throw;
+            ReportPositionError(error);
+            return;
         }
 
         var incomingBounds = source.PaperScreenBounds();
@@ -529,6 +531,12 @@ public sealed partial class DeskController : IDisposable
 
     private bool IsLiveSheet(StickyWindow window) => Store.GetPlacement(window.NoteId).Visible &&
         Store.Find(window.NoteId)?.Note is { ArchivedAt: null, DeletedAt: null };
+
+    internal void ReportPositionError(Exception error)
+    {
+        ErrorLog.Write(DataRoot, ErrorLog.Area.Save, error);
+        ShowWarning(L.T("Не удалось сохранить положение листа. Повторите действие."));
+    }
 
     public Placement WindowPlacement(Guid id, Guid? stackId)
     {
@@ -661,7 +669,8 @@ public sealed partial class DeskController : IDisposable
     {
         if (SurfaceStack(id) is not Guid group) return;
         var notes = StackNotes(group).ToList();
-        var current = notes.FindIndex(note => note.Id == Stack(group).ActiveNoteId);
+        var activeId = Stack(group).ActiveNoteId;
+        var current = notes.FindIndex(note => note.Id == activeId);
         var selected = notes.FindIndex(note => note.Id == id);
         if (selected >= 0) TurnTo(group, id, selected.CompareTo(current));
     }

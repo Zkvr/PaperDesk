@@ -40,12 +40,20 @@ public sealed class ManagerViewModel : INotifyPropertyChanged
     public event PropertyChangedEventHandler? PropertyChanged;
 
     private NoteStore? source;
+    private long loadedRevision;
     private Dictionary<Guid, CachedCard> cached = [];
     private HashSet<Guid> stackIds = [];
 
-    public void Refresh(IReadOnlyList<Guid>? edits = null)
+    public void Refresh(IReadOnlyList<Guid>? edits = null, bool filterOnly = false)
     {
         var store = desk.Store;
+        // Read before loading so a concurrent commit cannot mark an older snapshot as current.
+        var revision = desk.LibraryRevision;
+        if (filterOnly && source == store && loadedRevision == revision)
+        {
+            ApplyFilter();
+            return;
+        }
         if (edits == null || source != store)
         {
             var placements = store.AllPlacements();
@@ -68,6 +76,7 @@ public sealed class ManagerViewModel : INotifyPropertyChanged
             }
             cached = next;
             source = store;
+            loadedRevision = revision;
         }
         else
         {
@@ -84,6 +93,11 @@ public sealed class ManagerViewModel : INotifyPropertyChanged
             }
         }
 
+        ApplyFilter();
+    }
+
+    private void ApplyFilter()
+    {
         var all = cached.Values;
         AllCount = all.Count(item => IsActive(item.Row));
         VisibleCount = all.Count(item => item.Card.OnDesktop);

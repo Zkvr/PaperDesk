@@ -48,6 +48,7 @@ internal static class StackLanding
         if (pose.Peel < .002) pose = PaperPose.Flat with { Grip = new Point(from.X < to.X ? .25 : .75, .94) };
         Draw(0);
         TimeSpan? first = null;
+        var reachedTarget = false;
         window.ContentRendered += Start;
         window.Closed += (_, _) => { CompositionTarget.Rendering -= Render; bent.Clear(); window.Content = null; };
         return window;
@@ -62,8 +63,10 @@ internal static class StackLanding
             var now = ((RenderingEventArgs)args).RenderingTime;
             first ??= now;
             var t = Math.Clamp((now - first.Value).TotalMilliseconds / 475, 0, 1);
-            if (t >= 1) { window.Close(); return; }
+            // A delayed frame can skip the entire contact phase. Present it once before removing the overlay.
+            if (t >= 1 && reachedTarget) { window.Close(); return; }
             Draw(t);
+            reachedTarget = t >= .85;
         }
         void Draw(double t)
         {
