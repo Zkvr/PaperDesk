@@ -1,5 +1,12 @@
 # PaperDesk changelog
 
+## 0.11.0-preview.1
+
+- Press **Ctrl+Alt+S** and drag over part of your screen to keep it on your desktop. Turn the clip over to write a caption.
+- Spot images in the manager before opening a note. Try the new paper finishes and smoother stack landings.
+- Keep separate drafts when edits collide during a storage failure. PaperDesk now waits for the web editor to confirm changes before tray exit or installer handoff.
+- Open very long plain notes that previously exceeded the Markdown parser's stack limit. Damaged PNG attachments are rejected during backup restore.
+
 ## 0.10.0-beta
 
 - Attach a file or link to a named stack and reopen it from Projects.

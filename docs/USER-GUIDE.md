@@ -16,6 +16,9 @@ Remove the installed app through **Settings → Apps → Installed apps**. After
 
 ## Use, back up and restore notes
 
+- Press **Ctrl+Alt+S** and drag a rectangle to capture a screen clip on release. To position it yourself, choose **Capture a clip…** from the tray, select an area, then drag the clip or press **Enter** to keep it in place. Press **Esc** to cancel during selection.
+- Choose **Flip to add a caption** to write on the back of a clip. Choose **Show the clipped image** to return to the front. Clips are saved with your notes and included in JSON backups.
+
 - **Ctrl+Alt+N** creates a desktop note. **Ctrl+Alt+Space** brings notes forward. In the manager, **Ctrl+F** searches notes and **F1** shows shortcuts and stack gestures.
 - Click the paper-colored dot on a note to change its look. Open **Settings → Appearance** to switch the app theme.
 - For the built-in editor, enable **Lightweight editor (after restart)** in **Settings → Behavior**, save, then exit from the tray and reopen PaperDesk.
