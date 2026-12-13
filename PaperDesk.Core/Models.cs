@@ -30,6 +30,9 @@ public record Placement
     public Guid NoteId { get; init; }
     // Missing in older profiles: common stack. Null explicitly means a loose sheet.
     public Guid? StackId { get; init; } = Guid.Empty;
+    // A project sheet can sit beside its stack without losing membership or reading order.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool BesideStack { get; init; }
     public double X { get; init; } = 140;
     public double Y { get; init; } = 140;
     public double Width { get; init; } = 310;
@@ -56,6 +59,9 @@ public record DesktopStack(Guid Id, string Name, double X, double Y, double Widt
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? ProjectSource { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Project { get; init; }
 }
 
 public record Backup(int Version, DateTimeOffset ExportedAt, List<Note> Notes, List<Placement> Placements,

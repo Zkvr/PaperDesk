@@ -47,8 +47,10 @@ public sealed partial class DeskController
     {
         var id = Store.CreateClip(png, new Placement
         {
-            X = bounds.X, Y = bounds.Y, Width = bounds.Width, Height = bounds.Height, Color = PaperPalette.Ivory
-        });
+            X = bounds.X, Y = bounds.Y, Width = bounds.Width, Height = bounds.Height, Color = PaperPalette.Ivory,
+            Topmost = FocusedProjectId != null
+        }, FocusedProjectId);
+        if (FocusedProjectId != null) focusExtras.Add(id);
         ReconcileWindows(animateOpening: false, clipLanding: (id, landingDirection));
         return id;
     }

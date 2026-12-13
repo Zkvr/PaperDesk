@@ -51,12 +51,12 @@ internal static class StackMenu
         var ids = NonemptyStacks(store).Select(stack => stack.Id).ToHashSet();
         var stacks = store.AllStacks().Where(stack => stack.Id != Guid.Empty && ids.Contains(stack.Id) && !DeskController.IsProjectExample(stack.Id))
             .OrderBy(stack => stack.Name, StringComparer.CurrentCulture).ToArray();
-        foreach (var stack in stacks.Where(stack => ProjectSource.Normalize(stack.ProjectSource) != null))
+        foreach (var stack in stacks.Where(stack => DeskController.IsProject(stack)))
         {
             Add(menu, L.F("Продолжить «{0}»", stack.Name), () =>
             {
-                if (!ReferenceEquals(store, desk.Store) || desk.ResumeProject(stack.Id) is not { } source) return;
-                if (ProjectSource.Open(source) is { } error)
+                if (!ReferenceEquals(store, desk.Store)) return;
+                if (desk.ResumeProject(stack.Id) is { } source && ProjectSource.Open(source) is { } error)
                     MessageBox.Show(owner, error, "PaperDesk", MessageBoxButton.OK, MessageBoxImage.Information);
             });
         }
@@ -64,9 +64,8 @@ internal static class StackMenu
 
         Add(menu, L.T("Новый проект…"), () =>
         {
-            if (ProjectSourceDialog.Show(owner) is not { } input || !ReferenceEquals(store, desk.Store) ||
-                input.Source is not { } source) return;
-            if (desk.CreateProject(input.Name, source) is Guid id) desk.ResumeProject(id);
+            if (ProjectSourceDialog.Show(owner) is not { } input || !ReferenceEquals(store, desk.Store)) return;
+            if (desk.CreateProject(input.Name, input.Source) is Guid id) desk.ResumeProject(id);
         });
 
         if (stacks.Length > 0)
@@ -97,11 +96,11 @@ internal static class StackMenu
             yield return (stack.Id, stack.Name);
     }
 
-    public static void Rename(DeskController desk, Guid id, FrameworkElement target)
+    public static void Rename(DeskController desk, Guid id, FrameworkElement target, bool project = false)
     {
         var store = desk.Store;
         if (store.GetStack(id) is not { } stack) return;
-        var name = AskName(Window.GetWindow(target), stack.Name);
+        var name = AskName(Window.GetWindow(target), stack.Name, project);
         if (name != null && ReferenceEquals(store, desk.Store)) desk.RenameStack(id, name);
     }
 
@@ -112,20 +111,20 @@ internal static class StackMenu
         menu.Items.Add(item);
     }
 
-    private static string? AskName(Window? owner, string? current = null)
+    private static string? AskName(Window? owner, string? current = null, bool project = false)
     {
         var input = new TextBox { Text = current ?? "", MaxLength = DesktopStack.MaxNameLength, Margin = new Thickness(0, 8, 0, 16) };
-        System.Windows.Automation.AutomationProperties.SetName(input, L.T("Название стопки"));
+        System.Windows.Automation.AutomationProperties.SetName(input, L.T(project ? "Название проекта" : "Название стопки"));
         var window = new Window
         {
-            Title = L.T(current == null ? "Новая стопка" : "Переименовать стопку"),
+            Title = L.T(project ? "Переименовать проект" : current == null ? "Новая стопка" : "Переименовать стопку"),
             Style = (Style)Application.Current.FindResource(typeof(Window)),
             Owner = owner, Width = 380, SizeToContent = SizeToContent.Height,
             ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false,
             WindowStartupLocation = owner == null ? WindowStartupLocation.CenterScreen : WindowStartupLocation.CenterOwner
         };
         var panel = new StackPanel { Margin = new Thickness(20) };
-        panel.Children.Add(new TextBlock { Text = L.T("Название стопки") });
+        panel.Children.Add(new TextBlock { Text = L.T(project ? "Название проекта" : "Название стопки") });
         panel.Children.Add(input);
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
         var cancel = new Button { Content = L.T("Отмена"), IsCancel = true };

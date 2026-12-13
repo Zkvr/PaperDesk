@@ -56,10 +56,12 @@ internal sealed class ProjectSourceDialog : UtilityWindow
             var normalized = ProjectSource.Normalize(source.Text);
             var valid = normalized != null;
             var changed = !string.Equals(normalized, stack?.ProjectSource, StringComparison.Ordinal);
-            save.IsEnabled = !string.IsNullOrWhiteSpace(name.Text) && changed && (valid || (stack != null && empty));
+            save.IsEnabled = !string.IsNullOrWhiteSpace(name.Text) && (changed || stack == null) && (valid || empty);
             guidance.Text = empty && !string.IsNullOrWhiteSpace(stack?.ProjectSource)
                 ? L.T("Сохраните, чтобы отвязать источник.")
-                : empty || valid
+                : empty && stack == null
+                    ? L.T("Можно начать с чистого листа. Документ или ссылку легко добавить позже.")
+                    : empty || valid
                     ? L.T("Выберите документ или вставьте ссылку на страницу.")
                     : L.T("Укажите локальный документ или ссылку, которая начинается с https:// или http://.");
         }

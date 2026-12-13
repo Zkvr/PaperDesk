@@ -109,6 +109,7 @@ public sealed partial class DeskController : IDisposable
         var newItem = menu.Items.Add(L.T("Новый листик"), null, (_, _) => NewNote());
         var clipItem = (Forms.ToolStripMenuItem)menu.Items.Add(L.T("Вырезать фрагмент…"), null, (_, _) => CaptureScreenClip());
         var managerItem = menu.Items.Add(L.T("Все заметки"), null, (_, _) => ShowManager());
+        var leave = menu.Items.Add(L.T("Вернуться к обычному столу"), null, (_, _) => LeaveProject());
         var editing = (Forms.ToolStripMenuItem)menu.Items.Add(L.T("Вернуть редактирование"), null, (_, _) => ResumeEditing());
         var visibility = menu.Items.Add(L.T("Скрыть листики"), null, (_, _) => ToggleDesktopNotes());
         var settingsItem = menu.Items.Add(L.T("Параметры"), null, (_, _) => ShowSettings());
@@ -126,7 +127,9 @@ public sealed partial class DeskController : IDisposable
             editing.Text = L.T("Вернуть редактирование");
             settingsItem.Text = L.T("Параметры");
             quitItem.Text = L.T("Выход");
-            editing.Visible = stickies.Values.Any(w => w.Interaction != SheetInteraction.Edit);
+            leave.Text = L.T("Вернуться к обычному столу");
+            leave.Visible = FocusedProjectId != null;
+            editing.Visible = stickies.Values.Any(w => w.IsVisible && w.Interaction != SheetInteraction.Edit);
             editing.ShortcutKeyDisplayString = summonHotkey.Shortcut ?? "";
             visibility.Text = L.T(notesSuppressed || (minimizedStacks.Count > 0 && !stickies.Values.Any(w => w.IsVisible))
                 ? "Вернуть листики" : "Скрыть листики");
@@ -240,7 +243,7 @@ public sealed partial class DeskController : IDisposable
             throw;
         }
         if (keysChanged) HotkeyWarning = "";
-        if (previous.StackedNotes != value.StackedNotes) { FlushWindows(); CloseStickies(); minimizedStacks.Clear(); }
+        if (previous.StackedNotes != value.StackedNotes) { LeaveProject(); FlushWindows(); CloseStickies(); minimizedStacks.Clear(); }
         Settings = value;
         if (value.Theme != previous.Theme) ThemePalette.Apply(value.Theme);
         if (previous.Language != value.Language)
@@ -304,6 +307,7 @@ public sealed partial class DeskController : IDisposable
     }
     internal Guid CreateNote()
     {
+        if (FocusedProjectId is Guid project && CreateProjectSheet(project, false) is Guid sheet) return sheet;
         var note = new Note();
         Store.Save(note);
         return note.Id;
@@ -311,20 +315,22 @@ public sealed partial class DeskController : IDisposable
 
     public void NewNote()
     {
-        var id = CreateNote();
+        if (FocusedProjectId is Guid project && CreateProjectSheet(project, true) != null) return;
         var count = stickies.Count;
-        Store.SavePlacement(new Placement { NoteId = id, Visible = true, X = 110 + count % 7 * 28, Y = 110 + count % 7 * 28 });
+        var id = Store.CreateSheet(new Placement { Visible = true, X = 110 + count % 7 * 28, Y = 110 + count % 7 * 28 });
         ShowSticky(id);
     }
     public void ShowSticky(Guid id)
     {
         var n = Store.Find(id); if (n == null || n.Note.DeletedAt != null || n.Note.ArchivedAt != null) return;
-        notesSuppressed = false;
         var placement = Store.GetPlacement(id);
+        if (!InFocus(placement)) LeaveProject();
+        notesSuppressed = false;
         var group = SurfaceStack(placement);
         foreach (var leaving in stickies.Values.Where(w => w.IsCrumpling && (group != null ? w.StackId == group : w.NoteId == id)).ToList())
             leaving.CloseFromController();
-        Store.SavePlacement(placement with { Visible = true });
+        if (FocusedProjectId != null) focusExtras.Add(id);
+        else Store.SavePlacement(placement with { Visible = true });
         if (group is Guid stackId)
         {
             minimizedStacks.Remove(stackId);
@@ -344,13 +350,16 @@ public sealed partial class DeskController : IDisposable
         }
 
         var p = Store.GetPlacement(id);
+        var project = Settings.StackedNotes && p.StackId is Guid group && IsProject(Store.GetStack(group));
         var size = new Size(Math.Clamp(p.Width, StickyLayout.MinWidth, 1600), Math.Clamp(p.Height, StickyLayout.MinHeight, 1400));
         var bounds = StickyLayout.DesktopDropBounds(screenPoint, fromDevice, size, grip);
         if (surface == DropSurface.None) return false;
         var pin = surface == DropSurface.Application && Settings.PinOverApps;
         try
         {
-            Store.SavePlacement(p with { Visible = true, StackId = null, Topmost = p.Topmost || pin,
+            if (!InFocus(p)) LeaveProject();
+            Store.SavePlacement(p with { Visible = true, StackId = project ? p.StackId : null,
+                BesideStack = project, Topmost = p.Topmost || pin,
                 X = bounds.Left, Y = bounds.Top, Width = size.Width, Height = size.Height });
         }
         catch (Exception error) when (error is Microsoft.Data.Sqlite.SqliteException or IOException or UnauthorizedAccessException)
@@ -384,7 +393,8 @@ public sealed partial class DeskController : IDisposable
         for (var handle = hit; handle != 0; handle = Native.GetAncestor(handle, parentWindow))
         {
             if (HwndSource.FromHwnd(handle)?.RootVisual is not StickyWindow window) continue;
-            return window.NoteId != id && stickies.GetValueOrDefault(window.NoteId) == window && window.IsVisible &&
+            return window.NoteId != id && !Store.GetPlacement(window.NoteId).BesideStack &&
+                stickies.GetValueOrDefault(window.NoteId) == window && window.IsVisible &&
                 !window.IsCrumpling && window.PaperScreenBounds().Contains(new Point(point.X, point.Y)) && IsLiveSheet(window)
                 ? window : null;
         }
@@ -395,7 +405,7 @@ public sealed partial class DeskController : IDisposable
     {
         if (!Settings.StackedNotes || draggedSheet != null || id == target.NoteId ||
             !target.IsVisible || target.IsCrumpling || !ReferenceEquals(stickies.GetValueOrDefault(target.NoteId), target) ||
-            !IsLiveSheet(target) || Store.Find(id)?.Note is not { ArchivedAt: null, DeletedAt: null }) return false;
+            !IsLiveSheet(target) || Store.GetPlacement(target.NoteId).BesideStack || Store.Find(id)?.Note is not { ArchivedAt: null, DeletedAt: null }) return false;
         if (stickies.TryGetValue(id, out var previous))
         {
             if (previous.IsCrumpling) return false;
@@ -404,7 +414,7 @@ public sealed partial class DeskController : IDisposable
 
         var placements = new List<Placement>();
         var stack = StackForDrop(target, id, placements);
-        placements.Add(Store.GetPlacement(id) with { Visible = true, StackId = stack.Id });
+        placements.Add(Store.GetPlacement(id) with { Visible = true, StackId = stack.Id, BesideStack = false });
         Store.SavePlacements(placements, stack);
         var previousTop = target.NoteId;
         target.StackId = stack.Id;
@@ -423,7 +433,7 @@ public sealed partial class DeskController : IDisposable
         if ((target.StackId ?? movingStack) is Guid existing)
         {
             if (target.StackId == null)
-                placements.Add(Store.GetPlacement(target.NoteId) with { StackId = existing });
+                placements.Add(Store.GetPlacement(target.NoteId) with { StackId = existing, BesideStack = false });
             return Stack(existing) with
             {
                 ActiveNoteId = topNoteId, SheetOrder = order, X = target.Left, Y = target.Top, Width = target.Width, Height = target.Height
@@ -434,14 +444,14 @@ public sealed partial class DeskController : IDisposable
         var names = StackMenu.NonemptyStacks(Store).Select(stack => stack.Name).ToHashSet(StringComparer.CurrentCultureIgnoreCase);
         var number = 1;
         while (names.Contains(L.F("Стопка {0}", number))) number++;
-        placements.Add(Store.GetPlacement(target.NoteId) with { StackId = group });
+        placements.Add(Store.GetPlacement(target.NoteId) with { StackId = group, BesideStack = false });
         return new DesktopStack(group, L.F("Стопка {0}", number), target.Left, target.Top,
             target.Width, target.Height, topNoteId) { SheetOrder = order };
     }
 
-    private Guid? SurfaceStack(Placement p) => Settings.StackedNotes ? p.StackId : null;
+    private Guid? SurfaceStack(Placement p) => Settings.StackedNotes && !p.BesideStack ? p.StackId : null;
     public Guid? SurfaceStack(Guid noteId) => SurfaceStack(Store.GetPlacement(noteId));
-    internal bool IsOnDesktop(Placement placement) => placement.Visible &&
+    internal bool IsOnDesktop(Placement placement) => InFocus(placement) && Wanted(placement) &&
         (!notesSuppressed || (stickies.TryGetValue(placement.NoteId, out var window) && window.IsVisible)) &&
         !(SurfaceStack(placement) is Guid group && minimizedStacks.Contains(group));
     public DesktopStack Stack(Guid id) => Store.GetStack(id) ?? new DesktopStack(id, "", Settings.StackX,
@@ -452,11 +462,11 @@ public sealed partial class DeskController : IDisposable
     {
         var placements = Store.AllPlacements();
         foreach (var row in Store.All())
-            if (row.Note is { ArchivedAt: null, DeletedAt: null } note && placements.TryGetValue(note.Id, out var p) && p.Visible)
+            if (row.Note is { ArchivedAt: null, DeletedAt: null } note && placements.TryGetValue(note.Id, out var p) && Wanted(p))
                 yield return (note, p);
     }
     public IReadOnlyList<Note> StackNotes(Guid stackId) =>
-        OrderStack(stackId, VisibleNotes().Where(row => row.Placement.StackId == stackId).Select(row => row.Note));
+        OrderStack(stackId, VisibleNotes().Where(row => !row.Placement.BesideStack && row.Placement.StackId == stackId).Select(row => row.Note));
 
     private IReadOnlyList<Note> OrderStack(Guid stackId, IEnumerable<Note> notes)
     {
@@ -526,13 +536,15 @@ public sealed partial class DeskController : IDisposable
             .Select(window => (Window: window, Bounds: window.PaperScreenBounds()))
             .Where(row => row.Bounds.Contains(pointer))
             .OrderBy(row => (pointer - new Point(row.Bounds.X + row.Bounds.Width / 2, row.Bounds.Y + row.Bounds.Height / 2)).LengthSquared)
-            .Select(row => row.Window).FirstOrDefault(IsLiveSheet);
+            .Select(row => row.Window).FirstOrDefault(window => IsLiveSheet(window) && !Store.GetPlacement(window.NoteId).BesideStack);
 
     internal void FinishSheetDrag(StickyWindow source, Point? pointer, Rect origin, bool peel)
     {
         if (draggedSheet != source) return;
         var target = pointer is Point dropPoint ? FindDropTarget(source, dropPoint) : null;
         var revealed = revealedSheet;
+        // A whole project folder is never absorbed into another folder by an accidental overlap.
+        if (target != null && !peel && source.StackId is Guid moving && IsProject(Store.GetStack(moving))) target = null;
         dropTarget?.HighlightDrop(false);
         draggedSheet = revealedSheet = dropTarget = null;
         var placement = Store.GetPlacement(source.NoteId);
@@ -566,12 +578,13 @@ public sealed partial class DeskController : IDisposable
                 foreach (var row in Store.All())
                     if (row.Note.Id != source.NoteId && row.Note is { ArchivedAt: null, DeletedAt: null } &&
                         existing.GetValueOrDefault(row.Note.Id) is { } member && member.StackId == group)
-                        placements.Add(member with { StackId = stack.Id });
+                        placements.Add(member with { StackId = stack.Id, BesideStack = false });
             }
         }
+        var beside = destination == null && placement.StackId is Guid from && IsProject(Store.GetStack(from));
         placements.Add(placement with
         {
-            StackId = destination, X = source.Left, Y = source.Top, Width = source.Width, Height = source.Height
+            StackId = beside ? placement.StackId : destination, BesideStack = beside, X = source.Left, Y = source.Top, Width = source.Width, Height = source.Height
         });
         if (revealed?.StackId is Guid originStack)
             stacks.Add(Stack(originStack) with { ActiveNoteId = revealed.NoteId });
@@ -607,7 +620,7 @@ public sealed partial class DeskController : IDisposable
             ? (target, oldTop, incomingBounds, incomingPose) : null);
     }
 
-    private bool IsLiveSheet(StickyWindow window) => Store.GetPlacement(window.NoteId).Visible &&
+    private bool IsLiveSheet(StickyWindow window) => Wanted(Store.GetPlacement(window.NoteId)) &&
         Store.Find(window.NoteId)?.Note is { ArchivedAt: null, DeletedAt: null };
 
     internal void ReportPositionError(Exception error)
@@ -656,6 +669,7 @@ public sealed partial class DeskController : IDisposable
         if (!Settings.StackedNotes || (target is Guid stack && stack != Guid.Empty && Store.GetStack(stack) == null)) return;
         var notes = ids.Distinct().Where(id => Store.Find(id)?.Note is { ArchivedAt: null, DeletedAt: null }).ToList();
         if (notes.Count == 0) return;
+        if (FocusedProjectId != null && target != FocusedProjectId) LeaveProject();
         FlushWindows();
         notesSuppressed = false;
         var occupied = OccupiedBounds();
@@ -669,7 +683,7 @@ public sealed partial class DeskController : IDisposable
                 occupied.Add(bounds);
                 p = p with { X = bounds.X, Y = bounds.Y };
             }
-            placements.Add(p with { Visible = true, StackId = target });
+            placements.Add(p with { Visible = true, StackId = target, BesideStack = false });
         }
         if (target is Guid group)
         {
@@ -688,9 +702,9 @@ public sealed partial class DeskController : IDisposable
     private List<Rect> OccupiedBounds() => stickies.Values.Where(w => w.IsVisible)
         .Select(w => new Rect(w.Left, w.Top, w.Width, w.Height)).ToList();
 
-    private static Rect FreeSpace(double width, double height, List<Rect> occupied)
+    private static Rect FreeSpace(double width, double height, List<Rect> occupied, Rect? monitor = null)
     {
-        var area = SystemParameters.WorkArea;
+        var area = monitor ?? SystemParameters.WorkArea;
         Rect? best = null;
         var leastOverlap = double.PositiveInfinity;
         for (var y = area.Top + 32; y <= Math.Max(area.Top + 32, area.Bottom - height); y += 40)
@@ -719,6 +733,7 @@ public sealed partial class DeskController : IDisposable
             .Select(row => placements.GetValueOrDefault(row.Note.Id) ?? new Placement { NoteId = row.Note.Id, StackId = null })
             .Where(p => p.StackId == group).ToList();
         if (members.Count == 0) return false;
+        if (FocusedProjectId != null && group != FocusedProjectId) LeaveProject();
         var changes = members.Where(p => !p.Visible).Select(p => p with { Visible = true });
         if (hideGroups is { Count: > 0 })
         {
@@ -731,7 +746,8 @@ public sealed partial class DeskController : IDisposable
         notesSuppressed = false;
         minimizedStacks.Remove(group);
         ReconcileWindows();
-        var top = stickies.Values.FirstOrDefault(w => w.StackId == group && w.IsVisible);
+        var top = stickies.Values.FirstOrDefault(w => w.StackId == group && w.IsVisible) ??
+            stickies.Values.FirstOrDefault(w => w.IsVisible && Store.GetPlacement(w.NoteId).StackId == group);
         if (top == null) return false;
         top.RaiseForWork();
         top.Activate();
@@ -763,7 +779,7 @@ public sealed partial class DeskController : IDisposable
     public void HideSticky(Guid id)
     {
         if (stickies.TryGetValue(id, out var w)) w.Flush();
-        try { Store.SavePlacement(Store.GetPlacement(id) with { Visible = false }); }
+        try { RememberHidden(id); }
         catch (Exception error) when (error is Microsoft.Data.Sqlite.SqliteException or IOException or UnauthorizedAccessException)
         {
             ReportPositionError(error);
@@ -771,17 +787,23 @@ public sealed partial class DeskController : IDisposable
         }
         ReconcileWindows();
     }
+    internal void RememberHidden(Guid id)
+    {
+        Store.SavePlacement(Store.GetPlacement(id) with { Visible = false });
+        focusExtras.Remove(id);
+    }
     public void CloseStack(Guid group)
     {
         if (!Settings.StackedNotes) return;
         foreach (var w in stickies.Values.Where(w => w.StackId == group)) w.Flush();
-        var placements = StackNotes(group).Select(note => Store.GetPlacement(note.Id) with { Visible = false }).ToList();
+        var placements = StackNotes(group).Select(note => Store.GetPlacement(note.Id) with { Visible = false }).ToArray();
         try { Store.SavePlacements(placements); }
         catch (Exception error) when (error is Microsoft.Data.Sqlite.SqliteException or IOException or UnauthorizedAccessException)
         {
             ReportPositionError(error);
             return;
         }
+        foreach (var p in placements) focusExtras.Remove(p.NoteId);
         minimizedStacks.Remove(group);
         ReconcileWindows();
     }
@@ -882,6 +904,11 @@ public sealed partial class DeskController : IDisposable
         Changed?.Invoke();
     }
     public void ShowManager() { if (manager == null) { manager = new ManagerWindow(this); manager.Closed += (_, _) => manager = null; } manager.Show(); manager.WindowState = WindowState.Normal; manager.Activate(); }
+    internal void ShowProjects(Guid id)
+    {
+        ShowManager();
+        manager?.OpenProjects(id);
+    }
     public void ShowSettings()
     {
         if (settingsWindow == null)

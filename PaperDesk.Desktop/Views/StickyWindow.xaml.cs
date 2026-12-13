@@ -322,7 +322,7 @@ public partial class StickyWindow : Window
                         desk.Store.SavePlacement(p with { X = Left, Y = Top, Width = Width, Height = Height });
                 }
             }
-            if (hide) desk.Store.SavePlacement(desk.Store.GetPlacement(NoteId) with { Visible = false });
+            if (hide) desk.RememberHidden(NoteId);
         }
         catch (Exception error) when (error is Microsoft.Data.Sqlite.SqliteException or System.IO.IOException or UnauthorizedAccessException)
         {

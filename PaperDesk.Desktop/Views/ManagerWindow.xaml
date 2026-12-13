@@ -3,6 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
         xmlns:paper="clr-namespace:PaperDesk.Desktop.Controls"
+        xmlns:views="clr-namespace:PaperDesk.Desktop.Views"
         Style="{StaticResource {x:Type Window}}" Title="{paper:T Text='PaperDesk — заметки'}"
         Width="1220" Height="800" MinWidth="800" MinHeight="460" WindowStartupLocation="CenterScreen"
         WindowStyle="None" ResizeMode="CanResize" Background="Transparent">
@@ -15,6 +16,15 @@
         <ResourceDictionary Source="../Controls/NotebookArt.xaml"/>
         <ResourceDictionary Source="ManagerCards.xaml"/>
       </ResourceDictionary.MergedDictionaries>
+      <DataTemplate x:Key="PickSheet">
+        <CheckBox IsChecked="{Binding Selected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Margin="6,7" HorizontalContentAlignment="Stretch">
+          <StackPanel Margin="8,0,0,0">
+            <TextBlock Text="{Binding Card.Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Ink}"/>
+            <TextBlock Text="{Binding Card.Summary}" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource MutedInk}" FontSize="13"/>
+            <TextBlock Text="{Binding Card.StackName}" Foreground="{DynamicResource Accent}" Visibility="{Binding Card.HasStack, Converter={StaticResource BoolVisibility}}" FontSize="12"/>
+          </StackPanel>
+        </CheckBox>
+      </DataTemplate>
       <Style x:Key="NavAction" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
         <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
         <Setter Property="Padding" Value="12,10"/>
@@ -168,14 +178,19 @@
                 </DockPanel>
               </RadioButton>
               <Border Style="{StaticResource RailRule}"/>
-              <Button x:Name="ProjectsButton" Style="{StaticResource NavAction}" Click="ProjectsClick"
-                      ToolTip="{paper:T Text='Продолжить проект и открыть его источник'}" AutomationProperties.Name="{paper:T Text='Проекты'}">
-                <DockPanel>
-                  <paper:InkIcon Kind="Folder" DockPanel.Dock="Left" Width="18" Height="18"/>
-                  <paper:InkIcon Kind="Down" DockPanel.Dock="Right" Width="13" Height="13"/>
-                  <TextBlock Text="{paper:T Text='Проекты'}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-                </DockPanel>
-              </Button>
+              <DockPanel x:Name="ProjectNavigation">
+                <Button x:Name="ProjectsButton" DockPanel.Dock="Right" Click="ProjectsClick" Width="33" Padding="3" Margin="1,2"
+                        ToolTip="{paper:T Text='Продолжить проект и открыть его источник'}" AutomationProperties.Name="{paper:T Text='Быстрый доступ к проектам'}">
+                  <paper:InkIcon Kind="Down" Width="13" Height="13"/>
+                </Button>
+                <RadioButton x:Name="ProjectSection" Style="{StaticResource Section}" Tag="projects" GroupName="Sections" Click="FilterClick"
+                             AutomationProperties.Name="{paper:T Text='Проекты'}">
+                  <DockPanel>
+                    <paper:InkIcon Kind="Folder" DockPanel.Dock="Left" Width="18" Height="18"/>
+                    <TextBlock Text="{paper:T Text='Проекты'}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                  </DockPanel>
+                </RadioButton>
+              </DockPanel>
               <Button x:Name="DesktopStacksButton" Style="{StaticResource NavAction}" Click="DesktopStacksClick"
                       ToolTip="{paper:T Text='Показать выбранную стопку на рабочем столе'}" AutomationProperties.Name="{paper:T Text='Стопки на столе'}">
                 <DockPanel>
@@ -242,6 +257,16 @@
           <Button Content="&#xE922;" x:Name="MaximizeButton" Style="{StaticResource WindowButton}" Click="MaximizeClick" ToolTip="{paper:T Text='Развернуть / восстановить'}" AutomationProperties.Name="{paper:T Text='Развернуть или восстановить'}"/>
           <Button Content="&#xE8BB;" Style="{StaticResource WindowButton}" Click="CloseClick" ToolTip="{paper:T Text='Закрыть в трей'}" AutomationProperties.Name="{paper:T Text='Закрыть менеджер'}"/>
         </StackPanel>
+        <Button x:Name="ReturnDesk" DockPanel.Dock="Right" Padding="9,7" Margin="8,0,0,0" VerticalAlignment="Center"
+                Click="ReturnClick" ToolTip="{paper:T Text='Вернуться к обычному столу'}" Visibility="Collapsed"
+                Background="{DynamicResource AccentTint}" Foreground="{DynamicResource Accent}" MaxWidth="190"
+                AutomationProperties.Name="{paper:T Text='Вернуться к обычному столу'}" shell:WindowChrome.IsHitTestVisibleInChrome="True">
+          <DockPanel>
+            <paper:InkIcon Kind="Close" DockPanel.Dock="Right" Width="14" Height="14" Margin="9,0,0,0"/>
+            <paper:InkIcon Kind="Folder" Width="15" Height="15" Margin="0,0,7,0"/>
+            <TextBlock x:Name="FocusLabel" TextTrimming="CharacterEllipsis" FontSize="13"/>
+          </DockPanel>
+        </Button>
         <Grid>
         <Border x:Name="SearchFrame" Height="42" MaxWidth="520" HorizontalAlignment="Left"
                 Width="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=Grid}}" CornerRadius="21"
@@ -279,6 +304,7 @@
         </Grid>
       </DockPanel>
 
+      <views:ProjectDesk Grid.Column="1" Grid.ColumnSpan="2" Grid.Row="1" Margin="22,8,12,16" x:Name="ProjectRoom" Visibility="Collapsed"/>
       <Grid Grid.Column="1" Grid.Row="1" Margin="22,8,12,16" x:Name="Board">
         <Grid.RowDefinitions>
           <RowDefinition Height="Auto"/>

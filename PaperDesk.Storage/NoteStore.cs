@@ -91,6 +91,19 @@ public sealed class NoteStore : INoteStore, IDisposable
         lock (gate) { using var tx = db.BeginTransaction(); SaveInternal(note); tx.Commit(); }
         Notify();
     }
+    public Guid CreateSheet(Placement placement)
+    {
+        var note = new Note();
+        lock (gate)
+        {
+            using var tx = db.BeginTransaction();
+            SaveInternal(note);
+            PutPlacement(placement with { NoteId = note.Id });
+            tx.Commit();
+        }
+        Notify();
+        return note.Id;
+    }
     public Guid? Duplicate(Guid id)
     {
         Guid copyId;
@@ -116,7 +129,7 @@ public sealed class NoteStore : INoteStore, IDisposable
     {
         PutPlacement(GetPlacement(id) with
         {
-            NoteId = copyId, StackId = null, Visible = false, Favorite = false, Topmost = false
+            NoteId = copyId, StackId = null, BesideStack = false, Visible = false, Favorite = false, Topmost = false
         });
         foreach (var (imageId, layout) in ImageLayouts(id))
         {
@@ -477,6 +490,7 @@ public sealed class NoteStore : INoteStore, IDisposable
         var validColor = color is { Length: 7 } && color[0] == '#' && color.Skip(1).All(Uri.IsHexDigit);
         return p with
         {
+            BesideStack = p.BesideStack && p.StackId is Guid id && id != Guid.Empty,
             Color = validColor ? color! : defaults.Color,
             Font = p.Font is "Onest" or "Caveat" or "Segoe UI" or "Georgia" or "Consolas" ? p.Font : defaults.Font,
             Texture = p.Texture is "fibres" or "smooth" or "linen" ? p.Texture : defaults.Texture,
@@ -544,7 +558,7 @@ public sealed class NoteStore : INoteStore, IDisposable
         }
     }
 
-    public Guid CreateClip(byte[] png, Placement placement)
+    public Guid CreateClip(byte[] png, Placement placement, Guid? besideProject = null)
     {
         if (!BackupPng.IsIntact(png)) throw new InvalidDataException("Invalid clip image.");
         var note = new Note { IsClip = true };
@@ -552,7 +566,10 @@ public sealed class NoteStore : INoteStore, IDisposable
         {
             using var tx = db.BeginTransaction();
             SaveInternal(note);
-            PutPlacement(placement with { NoteId = note.Id, StackId = null, Visible = true });
+            PutPlacement(placement with
+            {
+                NoteId = note.Id, StackId = besideProject, BesideStack = besideProject != null, Visible = besideProject == null
+            });
             PutImage(new NoteImage(note.Id, Guid.NewGuid(), png, new NoteImageLayout(0, 0, 1, ImageTextMode.Inline)));
             tx.Commit();
         }

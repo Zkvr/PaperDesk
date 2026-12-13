@@ -89,6 +89,9 @@ public sealed class ManagerViewModel : INotifyPropertyChanged
     private Dictionary<Guid, CachedCard> cached = [];
     private HashSet<Guid> stackIds = [];
 
+    internal IEnumerable<(Note Note, Placement Position, NoteCard Card)> ProjectRows =>
+        cached.Values.Where(item => IsActive(item.Row)).Select(item => (item.Row.Note, item.Placement, item.Card));
+
     public void Refresh(IReadOnlyList<Guid>? edits = null, bool filterOnly = false)
     {
         var store = desk.Store;
@@ -169,6 +172,7 @@ public sealed class ManagerViewModel : INotifyPropertyChanged
                 "trash" => n.DeletedAt != null,
                 "archive" => n.ArchivedAt != null && n.DeletedAt == null,
                 "visible" => item.Card.OnDesktop,
+                "projects" => false,
                 "hidden" => IsActive(item.Row) && !item.Card.OnDesktop,
                 "favorite" => IsActive(item.Row) && item.Card.Favorite,
                 "conflict" => item.Card.Conflict,

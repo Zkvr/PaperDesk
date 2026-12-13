@@ -35,6 +35,7 @@ public partial class ManagerWindow : Window
         EditBody.ConnectFormatMenu(FormatButton, EditorPaper);
         EditorPictures.ConnectDrop(EditorPaper, EditBody);
         if (Application.Current is App) EditBody.EnableWebEditor(desk, CreateNote, FocusSearch);
+        ProjectRoom.Connect(desk, vm, OpenNote, () => SearchBox.Clear());
         ConfigureUpdates();
         desk.Changed += Refresh;
         Closed += (_, _) => { if (appearance != null) appearance.IsOpen = false; EditorCrumple.Cancel(); desk.Changed -= Refresh; };
@@ -64,6 +65,7 @@ public partial class ManagerWindow : Window
             DragHint.Visibility = ActualHeight < 560 ? Visibility.Collapsed : Visibility.Visible;
             RailColumn.Width = new GridLength(narrow ? 82 : 218);
             Rail.Tag = narrow ? "compact" : "normal";
+            ProjectsButton.Visibility = narrow ? Visibility.Collapsed : Visibility.Visible;
             DockPanel.SetDock(UpdateButton, narrow ? Dock.Top : Dock.Right);
             UpdateEditorWidth();
             var mini = ActualHeight < 568;
@@ -83,7 +85,7 @@ public partial class ManagerWindow : Window
         var previous = SelectedIds().ToHashSet();
         loading = true;
         vm.Refresh(desk.RefreshingEdits, filterOnly);
-        if (vm.Filter == "conflict" && !vm.HasConflicts)
+        if ((vm.Filter == "conflict" && !vm.HasConflicts) || (vm.Filter == "projects" && !desk.Settings.StackedNotes))
         {
             AllNotesSection.IsChecked = true;
             SetSection("all");
@@ -93,7 +95,14 @@ public partial class ManagerWindow : Window
         foreach (var card in vm.Notes)
             if (previous.Contains(card.Id) && !Cards.SelectedItems.Contains(card)) Cards.SelectedItems.Add(card);
         UndoButton.IsEnabled = desk.CanUndo;
-        ProjectsButton.Visibility = desk.Settings.StackedNotes ? Visibility.Visible : Visibility.Collapsed;
+        ProjectNavigation.Visibility = desk.Settings.StackedNotes ? Visibility.Visible : Visibility.Collapsed;
+        ReturnDesk.Visibility = desk.FocusedProjectId.HasValue ? Visibility.Visible : Visibility.Collapsed;
+        FocusLabel.Text = desk.FocusedProjectId is Guid active ? desk.StackName(active) : "";
+        var projects = vm.Filter == "projects";
+        Board.Visibility = projects ? Visibility.Collapsed : Visibility.Visible;
+        ProjectRoom.Visibility = projects ? Visibility.Visible : Visibility.Collapsed;
+        SearchHint.Text = L.T(projects ? "Поиск по проектам и листам…" : "Поиск по заметкам…");
+        if (projects) ProjectRoom.Refresh();
         DesktopStacksButton.Visibility = vm.HasDesktopStacks ? Visibility.Visible : Visibility.Collapsed;
         ConflictsSection.Visibility = vm.HasConflicts ? Visibility.Visible : Visibility.Collapsed;
         var welcome = desk.Settings.WelcomePending && vm.Filter == "all" && string.IsNullOrWhiteSpace(vm.Search) &&
@@ -291,12 +300,26 @@ public partial class ManagerWindow : Window
         shownTitle = EditTitle.Text;
         shownBody = EditBody.Text;
     }
+    private void ReturnClick(object sender, RoutedEventArgs e) => desk.LeaveProject();
+
+    internal void OpenProjects(Guid? project = null)
+    {
+        if (!desk.Settings.StackedNotes) return;
+        ProjectSection.IsChecked = true;
+        SetSection("projects");
+        SearchBox.Clear();
+        Refresh();
+        if (project.HasValue) ProjectRoom.Select(project.Value);
+    }
+
     private void FilterClick(object sender, RoutedEventArgs e)
     {
         var filter = (string)((FrameworkElement)sender).Tag;
         if (filter == vm.Filter) return;
+        var switchingSearch = filter == "projects" || vm.Filter == "projects";
         SetSection(filter);
-        Refresh();
+        if (switchingSearch && SearchBox.Text.Length > 0) SearchBox.Clear();
+        else Refresh();
     }
 
     private void SetSection(string filter)
@@ -385,6 +408,12 @@ public partial class ManagerWindow : Window
     {
         if (Keyboard.Modifiers != ModifierKeys.None) return;
         if (e.Key == Key.Escape && SearchBox.Text.Length != 0) { SearchBox.Clear(); e.Handled = true; return; }
+        if (vm.Filter == "projects" && e.Key is Key.Enter or Key.Down)
+        {
+            ProjectRoom.FocusFolder();
+            e.Handled = true;
+            return;
+        }
         if (e.Key is not (Key.Enter or Key.Down) || Cards.Items.Count == 0 ||
             Cards.Items[0] is not NoteCard result) return;
         SetSelecting(false);
@@ -403,6 +432,7 @@ public partial class ManagerWindow : Window
     private void NewClick(object sender, RoutedEventArgs e) => CreateNote();
     private void CreateNote()
     {
+        if (vm.Filter == "projects" && ProjectRoom.AddToCurrent()) return;
         var id = desk.CreateNote();
         desk.DismissWelcome();
         OpenNote(id);
@@ -517,7 +547,7 @@ public partial class ManagerWindow : Window
                         if (ReferenceEquals(store, desk.Store)) desk.ExtractFromStack([id]);
                     }));
             }
-            if (placement.Visible) actions.Add((L.T("Скрыть со стола"), "Hidden", HideClick));
+            if (desk.IsOnDesktop(placement)) actions.Add((L.T("Скрыть со стола"), "Hidden", HideClick));
             actions.Add((L.T("В архив"), "Archive", ArchiveClick));
         }
         actions.Add((L.T("В корзину"), "Trash", TrashClick));
@@ -546,7 +576,7 @@ public partial class ManagerWindow : Window
                 LoadEditor();
             }))));
     }
-    private static void OpenMenu(Button button, IEnumerable<(string Label, string? Icon, RoutedEventHandler Handler)> actions)
+    internal static void OpenMenu(Button button, IEnumerable<(string Label, string? Icon, RoutedEventHandler Handler)> actions)
     {
         var menu = new ContextMenu { PlacementTarget = button, Placement = PlacementMode.Bottom };
         foreach (var (label, icon, handler) in actions)

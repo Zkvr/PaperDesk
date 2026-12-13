@@ -8,9 +8,9 @@ internal sealed class HelpWindow : UtilityWindow
     internal HelpWindow(Window owner, DeskController desk) : base(L.T("Справка PaperDesk"), owner, 690, 490)
     {
         var projects = Section(L.T("Проекты"));
-        Add(projects, L.T("Создайте проект"), L.T("В менеджере откройте «Проекты → Новый проект…». Дайте стопке имя и нажмите «Прикрепить файл…» или вставьте ссылку."));
-        Add(projects, L.T("Добавьте файл к существующей стопке"), L.T("Выберите её листик в менеджере. Под листиком нажмите «Прикрепить файл или ссылку…»."));
-        Add(projects, L.T("Вернитесь к работе"), L.T("В меню «Проекты» нажмите «Продолжить». PaperDesk откроет документ и покажет последний листик проекта."));
+        Add(projects, L.T("Создайте проект"), L.T("Откройте «Проекты» и дайте новой папке имя. Можно взять готовую стопку и прикрепить к ней ссылку или документ."));
+        Add(projects, L.T("За работу"), L.T("Оставьте на столе только этот проект. Сюда попадут новые листы и вырезки. Нажмите «Разложить», чтобы видеть несколько листов рядом."));
+        Add(projects, L.T("Вернуть стол"), L.T("Нажмите крестик у имени проекта в менеджере или выберите «Вернуться к обычному столу» в трее. Раскладка проекта сохранится."));
         if (!desk.Settings.StackedNotes)
             projects.Children.Add(Secondary(L.T("Включите стопки в разделе «Параметры → Поведение».")));
         else AddExamples(projects, desk);
@@ -20,10 +20,12 @@ internal sealed class HelpWindow : UtilityWindow
             Source = new Uri("pack://application:,,,/PaperDesk;component/Controls/NotebookArt.xaml")
         });
         var gestures = Section(L.T("Жесты"));
-        Gesture(gestures, "FromGrid", L.T("Перенесите листик на стол"), L.T("Перетащите карточку из менеджера на рабочий стол."));
+        Gesture(gestures, "FromGrid", L.T("Перенесите листик на стол"), L.T("Перетащите карточку на стол или поверх другого приложения."));
         Gesture(gestures, "OnStack", L.T("Соберите стопку"), L.T("Возьмитесь за верхнюю ручку и положите листик на другой."));
         Gesture(gestures, "FromStack", L.T("Снимите верхний листик"), L.T("Потяните за нижнюю ручку, чтобы отделить один листик от стопки."));
 
+        Add(gestures, L.T("Загляните под лист"), L.T("Потяните правую стрелку стопки влево. Верните её на место, чтобы отменить перелистывание."));
+        Add(gestures, L.T("Калька"), L.T("Выберите кальку в верхней части листа, чтобы работать в окне под ним. Нажмите на карандаш для возврата."));
         var keys = Section(L.T("Горячие клавиши"));
         Shortcut(keys, desk.Settings.Hotkey, L.T("Новый листик на рабочем столе"));
         Shortcut(keys, desk.Settings.SummonHotkey, L.T("Вызвать заметки поверх окон"));
@@ -32,6 +34,7 @@ internal sealed class HelpWindow : UtilityWindow
         Shortcut(keys, "Ctrl+F / Enter", L.T("Поиск / открыть результат"));
         Shortcut(keys, "Delete", L.T("Отправить выбранное в корзину"));
         Shortcut(keys, "Ctrl+Page Up / Page Down", L.T("Сменить листик в стопке"));
+        Shortcut(keys, "Ctrl+Shift+T", L.T("Калька"));
         Shortcut(keys, "Ctrl+Shift+F", L.T("Формат текста"));
         AddSections((L.T("Проекты"), projects), (L.T("Жесты"), gestures), (L.T("Горячие клавиши"), keys));
     }

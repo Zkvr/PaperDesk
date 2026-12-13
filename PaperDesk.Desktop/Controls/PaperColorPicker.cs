@@ -29,11 +29,11 @@ public sealed class PaperColorPicker : UniformGrid
         {
             var button = new Button
             {
-                Style = style, Tag = color, ToolTip = name,
+                Style = style, Tag = color, ToolTip = L.T(name),
                 Content = new Ellipse { Width = 22, Height = 22, Fill = PaperPalette.Brush(color),
                     Stroke = ThemePalette.Brush(Colors.Black, 35), StrokeThickness = .75 }
             };
-            AutomationProperties.SetName(button, name + L.T(" бумага"));
+            AutomationProperties.SetName(button, L.T(name) + L.T(" бумага"));
             button.Click += (_, _) => { SelectedColor = color; ColorSelected?.Invoke(color); };
             Children.Add(button);
         }

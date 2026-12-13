@@ -182,7 +182,14 @@ public static class StickyTools
         if (desk.Settings.StackedNotes)
         {
             AddCommand("Stack", "В стопку…", () => StackMenu.Assign(desk, target, [id]));
-            if (desk.SurfaceStack(id).HasValue)
+            if (current.StackId is Guid project && DeskController.IsProject(store.GetStack(project)))
+            {
+                AddCommand("Folder", "Открыть проект", () => desk.ShowProjects(project));
+                AddCommand(current.BesideStack ? "Stack" : "Extract", current.BesideStack ? "Вернуть в стопку" : "Положить рядом",
+                    () => desk.PlaceBeside(id, !current.BesideStack));
+                if (desk.FocusedProjectId == project) AddCommand("Undo", "Вернуть стол", desk.LeaveProject);
+            }
+            else if (desk.SurfaceStack(id).HasValue)
                 AddCommand("Extract", "Извлечь из стопки", () => desk.ExtractFromStack([id]));
         }
         if (desk.SurfaceStack(id) is Guid group && (group != Guid.Empty || desk.StackNotes(group).Count > 1))

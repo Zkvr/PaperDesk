@@ -7,14 +7,17 @@ public sealed partial class DeskController
 
     internal static bool IsProjectExample(Guid id) => id == landingExample || id == reportExample;
 
+    internal static bool IsProject(DesktopStack? stack) => stack != null && stack.Id != Guid.Empty &&
+        (stack.Project || ProjectSource.Normalize(stack.ProjectSource) != null);
+
     internal string? ResumeProject(Guid id)
     {
-        if (!Settings.StackedNotes || id == Guid.Empty || draggedSheet != null ||
-            ProjectSource.Normalize(Store.GetStack(id)?.ProjectSource) is not { } source)
+        if (!Settings.StackedNotes || draggedSheet != null || Store.GetStack(id) is not { } project || !IsProject(project))
             return null;
-
+        LeaveProject();
+        var source = ProjectSource.Normalize(project.ProjectSource);
         var others = Store.AllStacks()
-            .Where(stack => stack.Id != id && stack.Id != Guid.Empty && ProjectSource.Normalize(stack.ProjectSource) != null)
+            .Where(stack => stack.Id != id && IsProject(stack))
             .Select(stack => stack.Id).ToHashSet();
         return RevealStack(id, others) ? source : null;
     }
@@ -24,12 +27,14 @@ public sealed partial class DeskController
         if (!Settings.StackedNotes || id == Guid.Empty || Store.GetStack(id) is not { } stack) return;
         var target = ProjectSource.Normalize(source);
         if ((source != null && target == null) || string.Equals(stack.ProjectSource, target, StringComparison.Ordinal)) return;
-        Store.SavePlacements([], stack with { ProjectSource = target });
+        Store.SavePlacements([], stack with { ProjectSource = target, Project = true });
+        Changed?.Invoke();
     }
 
-    internal Guid? CreateProject(string name, string source)
+    internal Guid? CreateProject(string name, string? source = null)
     {
-        if (!Settings.StackedNotes || string.IsNullOrWhiteSpace(name) || ProjectSource.Normalize(source) is not { } target)
+        var target = ProjectSource.Normalize(source);
+        if (!Settings.StackedNotes || string.IsNullOrWhiteSpace(name) || (!string.IsNullOrWhiteSpace(source) && target == null))
             return null;
         var id = Guid.NewGuid();
         SaveProjects([(id, name, target, [new Note { Title = L.T("Следующий шаг") }])]);
@@ -43,7 +48,7 @@ public sealed partial class DeskController
         if (!Settings.StackedNotes || HasProjectExamples) return null;
         var folder = Path.Combine(Path.GetDirectoryName(BackupFolder)!, "project-examples");
         Directory.CreateDirectory(folder);
-        var projects = new List<(Guid Id, string Name, string Source, Note[] Notes)>();
+        var projects = new List<(Guid Id, string Name, string? Source, Note[] Notes)>();
         Add(landingExample, L.T("Пример · Лендинг"), "landing-brief.txt",
             L.T("Бриф лендинга\n\nНа первом экране должны быть новая цена и кнопка заявки. Проверьте мобильную версию перед отправкой."),
             new Note { Title = L.T("Правки лендинга"), Body = L.T("- [ ] Обновить цену на первом экране\n- [ ] Проверить кнопку заявки") },
@@ -65,7 +70,7 @@ public sealed partial class DeskController
         }
     }
 
-    private void SaveProjects(IEnumerable<(Guid Id, string Name, string Source, Note[] Notes)> projects)
+    private void SaveProjects(IEnumerable<(Guid Id, string Name, string? Source, Note[] Notes)> projects)
     {
         var occupied = OccupiedBounds();
         var backup = new Backup(1, DateTimeOffset.UtcNow, [], [], [], []);
@@ -76,7 +81,7 @@ public sealed partial class DeskController
             backup.Notes.AddRange(notes);
             backup.Placements.AddRange(notes.Select(note => new Placement { NoteId = note.Id, StackId = id, Topmost = true }));
             backup.Stacks!.Add(new DesktopStack(id, name, bounds.X, bounds.Y, bounds.Width, bounds.Height, notes[0].Id)
-                { ProjectSource = source, SheetOrder = notes.Select(note => note.Id).ToArray() });
+                { Project = true, ProjectSource = source, SheetOrder = notes.Select(note => note.Id).ToArray() });
         }
         Store.Import(Json.Write(backup));
     }

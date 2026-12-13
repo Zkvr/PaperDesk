@@ -58,6 +58,7 @@ public sealed partial class DeskController
 
     private bool ShouldPause(StickyWindow window)
     {
+        if (FocusedProjectId != null && !InFocus(Store.GetPlacement(window.NoteId))) return true;
         if (quietArea == default) return false;
         if (quietArea.AllScreens) return true;
         var handle = new WindowInteropHelper(window).Handle;
@@ -88,7 +89,11 @@ public sealed partial class DeskController
 
     private void ShowInWorkspace(StickyWindow window)
     {
-        if (pausedWindows.Contains(window) && ShouldPause(window)) return;
+        if (ShouldPause(window))
+        {
+            pausedWindows.Add(window);
+            return;
+        }
         pausedWindows.Remove(window);
         window.ShowActivated = false;
         window.Show();

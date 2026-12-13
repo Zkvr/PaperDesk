@@ -6,10 +6,10 @@ public static class PaperPalette
     internal const string Ink = "#22212C";
     public static readonly (string Name, string Color)[] Colors =
     [
-        (L.T("Жёлтая"), "#FFEB83"), (L.T("Розовая"), "#FFBFCE"), (L.T("Мятная"), "#BDE6CF"),
-        (L.T("Голубая"), "#BADBF8"), (L.T("Лавандовая"), "#DACEF8"), (L.T("Кремовая"), "#F5DFC2"),
-        (L.T("Персиковая"), "#FFC290"), (L.T("Коралловая"), "#FFAB98"), (L.T("Шалфейная"), "#D4E4A6"),
-        (L.T("Бирюзовая"), "#A7E4E6"), (L.T("Сиреневая"), "#C5B6FB"), (L.T("Слоновая кость"), Ivory)
+        ("Жёлтая", "#FFEB83"), ("Розовая", "#FFBFCE"), ("Мятная", "#BDE6CF"),
+        ("Голубая", "#BADBF8"), ("Лавандовая", "#DACEF8"), ("Кремовая", "#F5DFC2"),
+        ("Персиковая", "#FFC290"), ("Коралловая", "#FFAB98"), ("Шалфейная", "#D4E4A6"),
+        ("Бирюзовая", "#A7E4E6"), ("Сиреневая", "#C5B6FB"), ("Слоновая кость", Ivory)
     ];
     // Earlier releases used these shades. Keep every shade selectable without rewriting saved notes.
     internal static readonly (string Name, string Color)[] Pastels = Colors.Zip(new[]
