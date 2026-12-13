@@ -68,7 +68,8 @@
   </paper:PaperSurface>
   </Grid>
   <paper:BentPaperView x:Name="BentFace"/>
-  <paper:PaperFlipView x:Name="ClipTurn"/></Grid>
+  <paper:PaperFlipView x:Name="ClipTurn"/>
+  <paper:PaperTurnView x:Name="PageTurn"/></Grid>
   <paper:PaperCrumple x:Name="Crumple"/>
   </Grid>
 </Window>

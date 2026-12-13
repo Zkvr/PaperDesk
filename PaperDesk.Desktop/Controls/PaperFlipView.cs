@@ -1,4 +1,5 @@
-using System.Windows.Media.Animation;
+using System.Diagnostics;
+using System.Windows.Media.Effects;
 using System.Windows.Media.Imaging;
 using System.Windows.Media.Media3D;
 
@@ -6,10 +7,17 @@ namespace PaperDesk.Desktop.Controls;
 
 public sealed class PaperFlipView : Decorator
 {
-    private const int TurnMs = 420;
-    private AxisAngleRotation3D? rotation;
-    internal bool IsRunning => rotation != null;
-    internal double Angle => rotation?.Angle ?? 0;
+    internal const int Strips = 24, Rows = 8;
+    private const double TurnMs = 360;
+    private static readonly (PointCollection UV, Int32Collection Triangles) Topology = SheetMesh.Grid(Strips, Rows);
+    private GeometryModel3D? sheet;
+    private DropShadowEffect? cast;
+    private Size size;
+    private int hand;
+    private long started;
+    private Action? completed;
+    internal bool IsRunning => sheet != null;
+    internal double Angle { get; private set; }
 
     public PaperFlipView()
     {
@@ -20,28 +28,25 @@ public sealed class PaperFlipView : Decorator
     internal bool Play(FrameworkElement face, Action turnOver, Action finished, bool reverse)
     {
         face.UpdateLayout();
-        var size = face.RenderSize;
+        size = face.RenderSize;
         if (size.Width <= 0 || size.Height <= 0) return false;
 
+        Clear();
+        cast = (face.Effect as DropShadowEffect)?.CloneCurrentValue();
         var front = Snapshot(face, size);
         turnOver();
         face.UpdateLayout();
         var back = Snapshot(face, size);
-        var turn = new AxisAngleRotation3D(new Vector3D(0, reverse ? -1 : 1, 0), 0);
-        var bend = new ScaleTransform3D(1, 1, .001);
-        var depth = new TranslateTransform3D();
-        var pose = new Transform3DGroup();
-        pose.Children.Add(bend);
-        pose.Children.Add(new RotateTransform3D(turn));
-        pose.Children.Add(depth);
-        var sheet = new GeometryModel3D(CurvedSheet(size), new DiffuseMaterial(new ImageBrush(front)))
+        hand = reverse ? -1 : 1;
+        sheet = new GeometryModel3D
         {
-            Transform = pose,
+            Material = new DiffuseMaterial(new ImageBrush(front)),
             BackMaterial = new DiffuseMaterial(new ImageBrush(back) { RelativeTransform = new ScaleTransform(-1, 1, .5, .5) })
         };
         var scene = new Model3DGroup();
-        scene.Children.Add(new AmbientLight(Color.FromRgb(212, 212, 212)));
-        scene.Children.Add(new DirectionalLight(Color.FromRgb(43, 43, 43), new Vector3D(0, 0, -1)));
+        scene.Children.Add(new AmbientLight(Color.FromRgb(157, 156, 154)));
+        scene.Children.Add(new DirectionalLight(Color.FromRgb(132, 135, 142), new Vector3D(.46, .42, -1)));
+        scene.Children.Add(new DirectionalLight(Color.FromRgb(67, 58, 51), new Vector3D(-.85, .12, .7)));
         scene.Children.Add(sheet);
         var distance = size.Width * 2.8;
         var viewport = new Viewport3D
@@ -52,36 +57,47 @@ public sealed class PaperFlipView : Decorator
         };
         viewport.Children.Add(new ModelVisual3D { Content = scene });
         Child = viewport;
-        rotation = turn;
+        Effect = cast;
         Visibility = Visibility.Visible;
-        var motion = new DoubleAnimation(0, 180, TimeSpan.FromMilliseconds(TurnMs))
-        {
-            AccelerationRatio = .22,
-            DecelerationRatio = .22
-        };
-        motion.Completed += (_, _) =>
-        {
-            if (rotation != turn) return;
-            Clear();
-            finished();
-        };
-        // Keep the near edge inside the window and relax the bow as the new side lands.
-        bend.BeginAnimation(ScaleTransform3D.ScaleZProperty, Lift(.001, 1));
-        depth.BeginAnimation(TranslateTransform3D.OffsetZProperty, Lift(0, -.46 * size.Width));
-        turn.BeginAnimation(AxisAngleRotation3D.AngleProperty, motion);
+        completed = finished;
+        Seek(0);
+        started = Stopwatch.GetTimestamp();
+        CompositionTarget.Rendering += Frame;
         return true;
+    }
 
-        static DoubleAnimation Lift(double from, double to) => new(from, to, TimeSpan.FromMilliseconds(TurnMs / 2))
+    private void Frame(object? sender, EventArgs e)
+    {
+        var t = Math.Min(1, Stopwatch.GetElapsedTime(started).TotalMilliseconds / TurnMs);
+        Seek(t * t * (3 - 2 * t));
+        if (t < 1) return;
+        var finish = completed;
+        Clear();
+        finish?.Invoke();
+    }
+
+    internal void Seek(double progress)
+    {
+        if (sheet == null) return;
+        var t = Math.Clamp(progress, 0, 1);
+        Angle = 180 * t;
+        sheet.Geometry = CurvedSheet(size, t, hand);
+        if (cast != null)
         {
-            AccelerationRatio = .44, DecelerationRatio = .42, AutoReverse = true
-        };
+            var lift = Math.Sin(Math.PI * t);
+            cast.Direction = 300 + 26 * hand * Math.Sin(2 * Math.PI * t);
+            cast.ShadowDepth = 2.4 + 4.1 * lift;
+            cast.BlurRadius = 7 + 7 * lift;
+        }
     }
 
     internal void Clear()
     {
-        var running = rotation;
-        rotation = null;
-        running?.BeginAnimation(AxisAngleRotation3D.AngleProperty, null);
+        if (sheet != null) CompositionTarget.Rendering -= Frame;
+        sheet = null;
+        cast = null;
+        completed = null;
+        Effect = null;
         Child = null;
         Visibility = Visibility.Collapsed;
     }
@@ -96,24 +112,38 @@ public sealed class PaperFlipView : Decorator
         return picture;
     }
 
-    internal static MeshGeometry3D CurvedSheet(Size size)
+    internal static MeshGeometry3D CurvedSheet(Size size, double progress, int hand)
     {
-        const int strips = 16;
-        var mesh = new MeshGeometry3D();
-        for (var i = 0; i <= strips; i++)
+        // Integrate a unit tangent along each horizontal strip. The held corner
+        // leads, then the lower corner catches up as the sheet rolls onto its back.
+        var points = new Point3D[(Strips + 1) * (Rows + 1)];
+        var lift = Math.Sin(Math.PI * progress);
+        var delay = Math.Min(.195, .23 * size.Height / size.Width);
+        var near = 0d;
+        for (var row = 0; row <= Rows; row++)
         {
-            var u = (double)i / strips;
-            var x = (u - .5) * size.Width;
-            var z = .08 * size.Width * Math.Sin(Math.PI * u);
-            mesh.Positions.Add(new Point3D(x, size.Height / 2, z));
-            mesh.Positions.Add(new Point3D(x, -size.Height / 2, z));
-            mesh.TextureCoordinates.Add(new Point(u, 0));
-            mesh.TextureCoordinates.Add(new Point(u, 1));
-            if (i == 0) continue;
-            var left = 2 * (i - 1);
-            foreach (var index in new[] { left, left + 1, left + 3, left, left + 3, left + 2 })
-                mesh.TriangleIndices.Add(index);
+            var v = (double)row / Rows;
+            var angle = hand * (Math.PI * progress + (1 - 2 * v) * delay * lift);
+            var (sin, cos) = Math.SinCos(angle);
+            var curvature = (1.01 - .25 * v) * lift;
+            var arc = size.Width / Math.Max(.000001, curvature);
+            for (var col = 0; col <= Strips; col++)
+            {
+                var u = (double)col / Strips - .5;
+                var (s, c) = Math.SinCos(angle + curvature * u);
+                var x = curvature < .000001 ? size.Width * u * cos : arc * (s - sin);
+                var z = curvature < .000001 ? 0 : arc * (c - cos);
+                points[col * (Rows + 1) + row] = new Point3D(x, size.Height * (.5 - v), z);
+                near = Math.Max(near, z);
+            }
         }
+        // Keep the entire rolling edge in the host window even on very wide clips.
+        for (var i = 0; i < points.Length; i++) points[i].Z -= near + size.Width * .012 * lift;
+        var mesh = new MeshGeometry3D
+        {
+            TextureCoordinates = Topology.UV, TriangleIndices = Topology.Triangles,
+            Positions = new Point3DCollection(points)
+        };
         mesh.Freeze();
         return mesh;
     }

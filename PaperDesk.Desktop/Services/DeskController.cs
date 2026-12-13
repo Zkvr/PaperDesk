@@ -334,7 +334,7 @@ public sealed partial class DeskController : IDisposable
         if (stickies.TryGetValue(id, out var window)) { window.SetInteraction(SheetInteraction.Edit); if (window.IsVisible) { window.Activate(); window.FocusEditor(); } }
     }
 
-    internal bool PlaceOnDesktop(Guid id, Point screenPoint, Matrix fromDevice, Point? grip = null, DropSurface surface = DropSurface.Desktop)
+    internal bool PlaceOnDesktop(Guid id, Point screenPoint, Matrix fromDevice, Point? grip = null, DropSurface surface = DropSurface.Desktop, PaperPose? carried = null)
     {
         if (draggedSheet != null || Store.Find(id)?.Note is not { ArchivedAt: null, DeletedAt: null }) return false;
         if (stickies.TryGetValue(id, out var previous))
@@ -369,6 +369,7 @@ public sealed partial class DeskController : IDisposable
             toDevice.Invert();
             var pixel = toDevice.Transform(bounds.TopLeft);
             Native.MoveWithoutActivate(new WindowInteropHelper(window).Handle, (int)Math.Round(pixel.X), (int)Math.Round(pixel.Y));
+            if (carried is { } pose) window.LandCard(pose);
         }
         Changed?.Invoke();
         return true;

@@ -60,8 +60,13 @@ public partial class StickyWindow : Window
         };
         paperDrag = new PaperDrag(this, Paper, DragHandle, PeelHandle,
             (whole, grip) => DragStarted(whole, grip), DragMoved, FinishPointerDrag);
-        if (cardPreview) return; // A manager drag only displays the sheet. It never saves placement or joins the desktop layer.
+        if (cardPreview)
+        {
+            Closed += (_, _) => { dragResponse.Stop(); BentFace.Clear(); };
+            return;
+        }
         ConfigureInteraction();
+        ConfigurePageTurns();
         positionTimer.Tick += (_, _) => { positionTimer.Stop(); SavePosition(); };
         LocationChanged += (_, _) => SchedulePosition(); SizeChanged += (_, _) => { ApplyLayout(); SchedulePosition(); };
         Loaded += (_, _) => { EnsureOnScreen(); ApplyLayer(); };
@@ -374,6 +379,8 @@ public partial class StickyWindow : Window
     {
         var compact=StickyLayout.IsCompact(Width,Height);
         // Trash remains in the menu when a narrow clip also needs stack and flip controls.
+        NextSheet.ToolTip = L.T("Следующий листик · потяните влево, чтобы заглянуть под него (Ctrl+PageDown)");
+        PreviousSheet.ToolTip = L.T("Предыдущий листик · потяните вправо (Ctrl+PageUp)");
         var headerWidth = Width - (compact ? 36 : 64);
         var buttonWidth = compact ? 25 : 30;
         var buttons = 5 + (MinimizeButton.Visibility == Visibility.Visible ? 1 : 0)
@@ -387,12 +394,12 @@ public partial class StickyWindow : Window
         FitPaperShadow();
     }
 
-    private void FitPaperShadow()
+    private void FitPaperShadow(double elevation = 0)
     {
         var margin = Math.Min(SheetFrame.Margin.Left, SheetFrame.Margin.Top);
         var (blur, depth, _) = PaperSurface.ShadowStyle(shadowStyle ?? "soft");
-        PaperShadow.BlurRadius = Math.Min(blur, margin * .64);
-        PaperShadow.ShadowDepth = Math.Min(depth, margin * .23);
+        PaperShadow.BlurRadius = Math.Min(blur + 5 * elevation, margin * (.64 + .14 * elevation));
+        PaperShadow.ShadowDepth = Math.Min(depth + 2 * elevation, margin * (.23 + .10 * elevation));
     }
     private bool MotionEnabled => desk.Settings.Animations && SystemParameters.ClientAreaAnimation;
 
@@ -460,6 +467,23 @@ public partial class StickyWindow : Window
         dragResponse.Land(new PaperPose(new Point(.48, .12), new Vector(-.32, -.28), .62, default, default));
     }
 
+    internal void CarryCard(Point grip)
+    {
+        if (!MotionEnabled) return;
+        projectingPeel = true;
+        dragResponse.Grab(grip, false);
+    }
+
+    internal void FollowCard(Vector velocity) => dragResponse.Follow(velocity, 0);
+
+    internal void LandCard(PaperPose pose)
+    {
+        if (!MotionEnabled || !IsVisible || pose.Peel <= .002) return;
+        ResetPaperMotion();
+        projectingPeel = true;
+        dragResponse.Land(pose);
+    }
+
     internal void DragStarted(bool wholeStack, Point? grip = null)
     {
         SavePosition();
@@ -475,15 +499,14 @@ public partial class StickyWindow : Window
         UpdateOutline();
         desk.BeginSheetDrag(this, peeling);
         ResetPaperMotion();
-        var looseNote = StackId == null && clipImageId == null;
-        if ((peeling || looseNote) && MotionEnabled && dragging && IsVisible)
+        if (MotionEnabled && dragging && IsVisible)
         {
-            projectingPeel = peeling;
+            projectingPeel = true;
             Paper.UpdateLayout();
             var anchor = grip is Point point
                 ? new Point(Math.Clamp(point.X / Math.Max(1, Paper.ActualWidth), 0, 1), Math.Clamp(point.Y / Math.Max(1, Paper.ActualHeight), 0, 1))
                 : new Point(.5, peeling ? .96 : .07);
-            dragResponse.Grab(anchor, peeling);
+            dragResponse.Grab(anchor, peeling, StackBack2.IsVisible ? 4 : StackBack1.IsVisible ? 2 : 1);
         }
     }
 
@@ -604,11 +627,29 @@ public partial class StickyWindow : Window
             Paper.Pose = projectingPeel ? PaperPose.Flat : pose;
             Paper.Effect = shadowOpacity > 0 ? PaperShadow : null;
         }
-        if (shadowOpacity > 0) PaperShadow.Opacity = shadowOpacity + .085 * strength + .12 * peel;
+        StackBack1.RenderTransform = BackTransform(pose.Back, .9);
+        StackBack2.RenderTransform = BackTransform(pose.Rear, 1.4);
+        if (shadowOpacity > 0)
+        {
+            PaperShadow.Opacity = Math.Min(.82, shadowOpacity + .065 * strength + .105 * peel);
+            var elevation = Math.Min(1, peel * .64 + strength * .43);
+            PaperShadow.Direction = 300 + 14 * Math.Clamp(flex.X, -1, 1);
+            FitPaperShadow(elevation);
+        }
+
+        static Transform BackTransform(Vector lag, double layer)
+        {
+            if (lag.LengthSquared < .00004) return Transform.Identity;
+            var shift = new MatrixTransform(1, .003 * lag.X * layer, -.003 * lag.X * layer, 1,
+                -7 * lag.X * layer, -6 * lag.Y * layer);
+            shift.Freeze();
+            return shift;
+        }
     }
 
     private void ResetPaperMotion()
     {
+        CancelPageTurn();
         StopClipTurn();
         landing?.Close();
         landing = null;
@@ -631,12 +672,15 @@ public partial class StickyWindow : Window
         CloseTools();
         BodyBox.EndEdit();
         Flush();
-        ResetPaperMotion();
-        if (!DisplayNote(id, notes)) return false;
+        var continuing = preparedNote == id && PageTurn.IsRunning;
+        if (!continuing)
+        {
+            ResetPaperMotion();
+            if (direction != 0 && IsVisible && MotionEnabled) PreparePageTurn(id, direction, notes);
+        }
+        if (!DisplayNote(id, notes)) { CancelPageTurn(); return false; }
         var switched = AdoptRevealedNote(id);
-        if (switched && direction != 0 && IsVisible && MotionEnabled)
-            dragResponse.Land(new PaperPose(new Point(direction > 0 ? .18 : .82, .18),
-                new Vector(Math.Sign(direction) * .52, -.13), .18, default, default));
+        if (switched && PageTurn.IsRunning) CompletePageTurn(true);
         return switched;
     }
 

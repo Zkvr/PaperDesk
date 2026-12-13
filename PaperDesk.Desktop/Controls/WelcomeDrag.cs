@@ -18,6 +18,8 @@ internal sealed class WelcomeDrag
     private Point grip, previous;
     private Window? preview;
     private PaperDragResponse? motion;
+    private long lastMove;
+    private PaperPose pose;
 
     internal WelcomeDrag(Window owner, Button sheet, FrameworkElement board, DeskController desk, Action<Guid> open)
     {
@@ -61,6 +63,8 @@ internal sealed class WelcomeDrag
     internal void Begin(Point start)
     {
         previous = start;
+        lastMove = System.Diagnostics.Stopwatch.GetTimestamp();
+        pose = PaperPose.Flat;
         press = start;
         var local = owner.TranslatePoint(start, sheet);
         grip = new Point(Math.Clamp(local.X / Math.Max(1, sheet.ActualWidth), .05, .95),
@@ -93,6 +97,7 @@ internal sealed class WelcomeDrag
             {
                 motion = new PaperDragResponse(pose =>
                 {
+                    this.pose = pose;
                     bent.Show(face, pose, shadow: true);
                     face.Opacity = bent.IsVisible ? 0 : 1;
                 });
@@ -101,7 +106,9 @@ internal sealed class WelcomeDrag
             else face.ApplyShadow(new System.Windows.Media.Effects.DropShadowEffect(), "soft");
         }
         DesktopCardDrag.MovePreview(preview, cursor, grip);
-        motion?.Follow((next - previous) * 35, Math.Min(1, delta.Length / 105));
+        var seconds = Math.Clamp(System.Diagnostics.Stopwatch.GetElapsedTime(lastMove).TotalSeconds, .006, .1);
+        motion?.Follow((next - previous) / seconds, Math.Min(1, delta.Length / 105));
+        lastMove = System.Diagnostics.Stopwatch.GetTimestamp();
         previous = next;
         owner.Cursor = OverBoard(cursor) || WorkspacePolicy.SurfaceAt(cursor) != DropSurface.None ? Cursors.SizeAll : Cursors.No;
     }
@@ -122,7 +129,7 @@ internal sealed class WelcomeDrag
         var transform = PresentationSource.FromVisual(preview ?? owner)?.CompositionTarget?.TransformFromDevice ?? Matrix.Identity;
         Cancel();
         if (!accepted || !sheet.IsVisible || CreateExample() is not Guid id) return;
-        if (!onDesk || !desk.PlaceOnDesktop(id, point, transform, grip, surface)) open(id);
+        if (!onDesk || !desk.PlaceOnDesktop(id, point, transform, grip, surface, pose)) open(id);
     }
 
     internal Guid? CreateExample()

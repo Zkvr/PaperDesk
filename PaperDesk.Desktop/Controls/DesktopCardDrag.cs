@@ -19,6 +19,8 @@ internal sealed class DesktopCardDrag
     private StickyWindow? preview;
     private StickyWindow? dropTarget;
     private bool canDrop;
+    private Point lastPoint;
+    private long lastMove;
 
     internal DesktopCardDrag(Window owner, ListBox cards, DeskController desk, Func<bool> selecting)
     {
@@ -93,10 +95,21 @@ internal sealed class DesktopCardDrag
         {
             preview = CreatePreview(desk, card.Id);
             ShowPreview(preview, owner, point, grip);
+            lastPoint = e.GetPosition(owner);
+            lastMove = System.Diagnostics.Stopwatch.GetTimestamp();
+            preview?.CarryCard(grip);
         }
 
         if (preview == null || card == null) return; // Showing a window may reenter a cancellation handler.
         MovePreview(preview, point, grip);
+        var next = e.GetPosition(owner);
+        var seconds = Math.Clamp(System.Diagnostics.Stopwatch.GetElapsedTime(lastMove).TotalSeconds, .006, .1);
+        if (next != lastPoint)
+        {
+            preview.FollowCard((next - lastPoint) / seconds);
+            lastPoint = next;
+            lastMove = System.Diagnostics.Stopwatch.GetTimestamp();
+        }
         Highlight(desk.FindCardDropTarget(card.Id, point));
         var allowed = dropTarget != null || WorkspacePolicy.SurfaceAt(point) != DropSurface.None;
         if (allowed != canDrop) { canDrop = allowed; Mouse.UpdateCursor(); }
@@ -140,7 +153,7 @@ internal sealed class DesktopCardDrag
             if (note == null || selecting() || !ReferenceEquals(store, desk.Store) || !Native.GetCursorPos(out var point)) return;
             if (desk.FindCardDropTarget(note.Id, point) is { } target) desk.StackCard(note.Id, target, preview);
             else if (WorkspacePolicy.SurfaceAt(point) is var surface && surface != DropSurface.None)
-                desk.PlaceOnDesktop(note.Id, new Point(point.X, point.Y), transform, grip, surface);
+                desk.PlaceOnDesktop(note.Id, new Point(point.X, point.Y), transform, grip, surface, preview.CurrentPaperPose);
         }
         finally { Cancel(); }
     }

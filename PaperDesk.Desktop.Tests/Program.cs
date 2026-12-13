@@ -42,6 +42,7 @@ static partial class UiChecks
                 System.Globalization.CultureInfo.GetCultureInfo("en-US");
         var app=new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         app.Resources.MergedDictionaries.Add(new ResourceDictionary { Source=new Uri("pack://application:,,,/PaperDesk;component/Controls/Theme.xaml") });
+        if (args is ["--page-turn", var turnsFolder]) return CheckPageTurn(turnsFolder);
         if (args is ["--preferences", var preferenceFolder]) return CheckPreferences(preferenceFolder);
         if (args is ["--workspace-host"]) return RunWorkspaceHost();
         if (args is ["--workspace", var workspaceFolder]) return CheckWorkspace(workspaceFolder);

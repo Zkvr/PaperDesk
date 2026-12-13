@@ -13,16 +13,31 @@ static partial class UiChecks
 {
     private static void CheckVladClipMotion(string output)
     {
-        var mesh = PaperFlipView.CurvedSheet(new Size(400, 240));
-        var points = mesh.Positions;
-        Require(mesh.IsFrozen && points.Max(p => p.Z) is > 20 and < 40 &&
-            Math.Abs(points[0].Z) < .001 && Math.Abs(points[^1].Z) < .001 &&
-            mesh.TextureCoordinates.Count == points.Count && mesh.TriangleIndices.Count == (points.Count - 2) * 3,
-            "The turning sheet must keep both edges, a shallow spine and continuous UV coverage.");
-        var arc = 0d;
-        for (int i = 2; i < points.Count; i += 2) arc += (points[i] - points[i - 2]).Length;
-        Require(arc is > 400 and < 408, "The bow must not stretch paper by more than two percent.");
-        Console.WriteLine(FormattableString.Invariant($"PASS turning sheet arc={arc:F2} for width 400"));
+        foreach (var hand in new[] { -1, 1 })
+        for (int step = 0; step <= 40; step++)
+        {
+            var mesh = PaperFlipView.CurvedSheet(new Size(400, 240), step / 40d, hand);
+            var points = mesh.Positions;
+            Require(mesh.IsFrozen && points.Max(p => p.Z) <= .001 &&
+                mesh.TextureCoordinates.Count == points.Count &&
+                mesh.TriangleIndices.Count == PaperFlipView.Rows * PaperFlipView.Strips * 6,
+                "The moving edge must stay inside the projection plane with continuous UV coverage.");
+            if (step == 20)
+            {
+                var top = points.Where((_, i) => i % (PaperFlipView.Rows + 1) == 0).ToArray();
+                Require(Math.Abs(top[top.Length / 2].X - (top[0].X + top[^1].X) / 2) is > 30 and < 60 &&
+                    Math.Abs(points[0].X - points[PaperFlipView.Rows].X) > 24,
+                    "The visible spine must be bowed and the held corner must lead.");
+            }
+            for (int row = 0; row <= PaperFlipView.Rows; row++)
+            {
+                var arc = 0d;
+                var stride = PaperFlipView.Rows + 1;
+                for (int i = row + stride; i < points.Count; i += stride) arc += (points[i] - points[i - stride]).Length;
+                Require(arc is > 399.95 and < 400.001, "A turning sheet must preserve arc length.");
+            }
+        }
+        Console.WriteLine("PASS 738 curved strips, both directions, corner lead and continuous UV coverage");
         Directory.CreateDirectory(output);
         var profile = Directory.CreateDirectory(Path.Combine(output, "profile-" + Guid.NewGuid().ToString("N"))).FullName;
         File.WriteAllText(Path.Combine(profile, "settings.json"), "{\"WelcomePending\":false,\"DesktopLayer\":false}");
