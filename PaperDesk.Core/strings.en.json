@@ -465,5 +465,7 @@
   "Ctrl+Shift+T включает кальку в активном листике.": "Press Ctrl+Shift+T to turn the active sheet into tracing paper.",
   "Оставьте каждое приложение только в одном списке.": "Keep each app in one list only.",
   "Укажите имя программы без пути, например player.exe.": "Enter an app name without its path, such as player.exe.",
-  "Проверьте горячие клавиши": "Check your shortcuts"
+  "Проверьте горячие клавиши": "Check your shortcuts",
+  "Состав изображений изменился. Проверьте листик и повторите действие.": "Could not save this image change. Check the note and try again.",
+  "Не удалось сохранить изменение изображения.": "Could not save this image change."
 }

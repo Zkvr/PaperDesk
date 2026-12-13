@@ -742,6 +742,21 @@ static partial class UiChecks
             ChooseMode(wrapped, "Поверх текста");
             Require(pictures.Children.OfType<Border>().Any(b => Equals(b.Tag, editableId)),
                 "An overlay image must return to the freely positioned canvas");
+            manager.Activate();
+            manager.UpdateLayout();
+            var beforeIds = desk.Store.ImageIds(note.Id);
+            var activeImage = pictures.Children.OfType<Border>().Single(b => Equals(b.Tag, editableId));
+            activeImage.Focus();
+            var deletion = new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(manager), 0, Key.Delete)
+                { RoutedEvent = Keyboard.PreviewKeyDownEvent };
+            activeImage.RaiseEvent(deletion);
+            Require(deletion.Handled && desk.Store.ImageIds(note.Id).Count == 1, "Delete removes only the focused image.");
+            Require(pictures.HandlePictureKey(Key.Z, ModifierKeys.Control) && desk.Store.ImageIds(note.Id).SequenceEqual(beforeIds) &&
+                desk.Store.ReadImage(note.Id, editableId)!.SequenceEqual(png), "Ctrl+Z must bring back the original picture and order.");
+            Require(pictures.HandlePictureKey(Key.Y, ModifierKeys.Control) && desk.Store.ImageIds(note.Id).Count == 1,
+                "Ctrl+Y reapplies image deletion.");
+            Require(pictures.HandlePictureKey(Key.Z, ModifierKeys.Control), "Repeated native restoration must work.");
+            Console.WriteLine("PASS WPF picture Delete, Ctrl+Z, Ctrl+Y and original PNG order");
             desk.ChangeState(note.Id, "trash", animateSticky: false);
             desk.PurgeTrash([note.Id]).GetAwaiter().GetResult();
             Require(reopened.Find(note.Id) == null && reopened.ImageIds(note.Id).Count == 0,

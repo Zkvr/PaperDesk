@@ -5,6 +5,9 @@ using PaperDesk.Core;
 
 namespace PaperDesk.Storage;
 
+/// <summary>Explicit, reversible attachment change. Existing IDs must match the editor's last snapshot.</summary>
+public sealed record AttachmentEdit(Guid[] Before, Guid[] After, NoteImage[] Restore);
+
 /// <summary>One isolated account database. Notes and immutable outgoing snapshots commit together.</summary>
 public sealed class NoteStore : INoteStore, IDisposable
 {
@@ -122,21 +125,28 @@ public sealed class NoteStore : INoteStore, IDisposable
         }
     }
     public bool SaveText(Guid id, string? title, string? body, string shownTitle, string shownBody,
-        IReadOnlyDictionary<Guid, NoteImageLayout>? imageLayouts = null)
+        IReadOnlyDictionary<Guid, NoteImageLayout>? imageLayouts = null, AttachmentEdit? attachments = null)
     {
-        if (title == null && body == null) return true;
+        if (title == null && body == null && attachments == null) return true;
         lock (gate)
         {
             using var tx = db.BeginTransaction();
             if (Find(id) is not { } row) return false;
             var current = row.Note;
             var updated = current with { Title = title ?? current.Title, Body = body ?? current.Body };
-            if (updated == current && imageLayouts is not { Count: > 0 }) return true;
-            if (body != null && imageLayouts == null) ShiftPictureAnchors(id, current.Body, body);
+            // Restored images already have the original anchors. Shift only images in the old document.
+            if (body != null && imageLayouts == null && current.Body != body) ShiftPictureAnchors(id, current.Body, body);
+            if (attachments != null)
+            {
+                if (current.ArchivedAt != null || current.DeletedAt != null ||
+                    (body != null && current.Body != shownBody && current.Body != body) ||
+                    !ApplyAttachmentEdit(id, attachments)) return false;
+            }
+            else if (updated == current && imageLayouts is not { Count: > 0 }) return true;
             if (imageLayouts != null && current is { ArchivedAt: null, DeletedAt: null })
                 foreach (var (imageId, layout) in imageLayouts)
                     PutImageLayout(id, imageId, layout);
-            if (updated != current)
+            if (updated != current || attachments != null)
             {
                 var divergence = (title != null && current.Title != shownTitle && current.Title != title)
                     || (body != null && current.Body != shownBody && current.Body != body);
@@ -148,9 +158,38 @@ public sealed class NoteStore : INoteStore, IDisposable
             }
             tx.Commit();
         }
-        Notify(id);
+        // Membership changes also invalidate thumbnails and the front of a clip.
+        Notify(attachments == null ? id : null);
         return true;
     }
+
+    private bool ApplyAttachmentEdit(Guid id, AttachmentEdit edit)
+    {
+        if (edit.After.Length > NoteImage.MaxPerNote || edit.After.Distinct().Count() != edit.After.Length ||
+            !ImageIds(id).SequenceEqual(edit.Before)) return false;
+        var added = edit.After.Except(edit.Before).ToHashSet();
+        if (added.Count != edit.Restore.Length ||
+            edit.Restore.Any(p => p.NoteId != id || !added.Remove(p.Id) || !BackupPng.IsIntact(p.Png))) return false;
+        foreach (var removed in edit.Before.Except(edit.After))
+            Exec("DELETE FROM note_images WHERE note_id=$note AND id=$id", ("$note", id.ToString()), ("$id", removed.ToString()));
+        if (edit.Restore.Length == 0) return true;
+
+        // rowid defines the cover image and the order for equal anchors. Reinsert only the
+        // suffix after the first restored item to preserve that order on undo.
+        var existing = ImageLayouts(id);
+        var prefix = 0;
+        while (prefix < existing.Count && existing[prefix].Id == edit.After[prefix]) prefix++;
+        var suffix = edit.Restore.ToDictionary(picture => picture.Id);
+        foreach (var (key, layout) in existing.Skip(prefix))
+        {
+            if (ReadImage(id, key) is not { } png) return false;
+            suffix.Add(key, new(id, key, png, layout));
+            Exec("DELETE FROM note_images WHERE note_id=$note AND id=$id", ("$note", id.ToString()), ("$id", key.ToString()));
+        }
+        foreach (var key in edit.After.Skip(prefix)) PutImage(suffix[key]);
+        return true;
+    }
+
     private void SaveInternal(Note note, bool preserveUpdatedAt = false)
     {
         if (IsPurged(note.Id)) return;

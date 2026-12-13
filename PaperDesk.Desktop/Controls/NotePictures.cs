@@ -16,12 +16,16 @@ public sealed class NotePictures : Canvas
     private readonly List<Picture> pictures = [];
     private Guid? selected;
     private Window? preview;
+    private readonly AttachmentHistory history = new();
+    private readonly Stack<Guid> undone = new();
+    private readonly Stack<Guid> deleted = new();
 
     public NotePictures()
     {
         ShowError = message => MessageBox.Show(Window.GetWindow(this), L.T(message), "PaperDesk");
         ClipToBounds = true;
-        Focusable = false;
+        Focusable = true;
+        KeyboardNavigation.SetIsTabStop(this, false);
         SizeChanged += (_, _) => RefreshOverlays();
         MouseWheel += (_, e) => { if (body?.ScrollOverPicture(e.Delta) == true) e.Handled = true; };
         Unloaded += (_, _) => preview?.Close();
@@ -32,6 +36,14 @@ public sealed class NotePictures : Canvas
         body = editor;
         body.ConnectPictures(this);
         editor.IsEditingChanged += (_, _) => UpdateVisibility();
+        paper.PreviewKeyDown += (_, e) =>
+        {
+            if (HandlePictureKey(e.Key, Keyboard.Modifiers)) e.Handled = true;
+        };
+        paper.PreviewMouseDown += (_, e) =>
+        {
+            if (selected is Guid id && pictures.All(p => p.Id != id || !p.Frame.IsMouseOver)) Select(null);
+        };
         paper.AllowDrop = true;
         paper.PreviewDragOver += (_, e) =>
         {
@@ -72,7 +84,11 @@ public sealed class NotePictures : Canvas
         var nextPictures = nextId is Guid id ? nextStore.ImageLayouts(id) : [];
         var changedNote = store != nextStore || noteId != nextId;
         if (!changedNote && canEdit == editable && saved.SequenceEqual(nextPictures)) return;
-        if (changedNote) { preview?.Close(); selected = null; }
+        if (changedNote)
+        {
+            preview?.Close(); selected = null;
+            history.Clear(); deleted.Clear(); undone.Clear();
+        }
         store = nextStore;
         noteId = nextId;
         editable = canEdit;
@@ -89,12 +105,15 @@ public sealed class NotePictures : Canvas
             content.Children.Add(new Image { Source = bitmap, Stretch = Stretch.Fill, IsHitTestVisible = false });
             picture.Frame.Child = content;
             picture.Frame.Tag = image;
+            picture.Frame.Focusable = canEdit;
+            picture.Frame.GotKeyboardFocus += (_, _) => Select(picture.Id);
             var move = new Thumb { Template = (ControlTemplate)FindResource("PictureMove"), Cursor = canEdit ? Cursors.SizeAll : Cursors.Hand };
             var hint = L.T(canEdit ? "Перетащите изображение. Двойной щелчок — открыть." : "Открыть изображение");
             move.ToolTip = hint;
             System.Windows.Automation.AutomationProperties.SetName(move, hint);
             move.PreviewMouseLeftButtonDown += (_, e) =>
             {
+                if (canEdit) picture.Frame.Focus();
                 Select(picture.Id);
                 if (e.ClickCount < 2) return;
                 e.Handled = true;
@@ -112,6 +131,18 @@ public sealed class NotePictures : Canvas
                 move.DragCompleted += (_, e) => FinishMove(nextStore, note, picture, e.Canceled);
                 resize.DragCompleted += (_, e) => FinishMove(nextStore, note, picture, e.Canceled);
                 content.Children.Add(resize);
+                var remove = new Button
+                {
+                    Width = 23, Height = 23, MinWidth = 0, MinHeight = 0, Margin = new Thickness(3),
+                    VerticalAlignment = VerticalAlignment.Top, HorizontalAlignment = HorizontalAlignment.Right,
+                    Padding = new Thickness(0), ToolTip = L.T("Удалить изображение"),
+                    Content = new InkIcon { Kind = "Close", Width = 12, Height = 12 },
+                    Cursor = Cursors.Hand, Visibility = Visibility.Collapsed
+                };
+                System.Windows.Automation.AutomationProperties.SetName(remove, L.T("Удалить изображение"));
+                remove.Click += (_, _) => Remove(nextStore, note, image);
+                picture.RemoveButton = remove;
+                content.Children.Add(remove);
             }
             var menu = new ContextMenu();
             AddMenuItem(menu, "Открыть изображение", () => OpenBound(nextStore, note, image));
@@ -164,6 +195,7 @@ public sealed class NotePictures : Canvas
         internal NoteImageLayout Saved { get; set; } = layout;
         internal bool MovingInText { get; set; }
         internal Border Frame { get; } = new();
+        internal Button? RemoveButton { get; set; }
         internal Thumb Resize { get; } = new()
         {
             Width = 22, Height = 22, HorizontalAlignment = HorizontalAlignment.Right,
@@ -178,7 +210,10 @@ public sealed class NotePictures : Canvas
         {
             var focused = editable && picture.Id == id;
             picture.Resize.Visibility = focused ? Visibility.Visible : Visibility.Collapsed;
-            picture.Frame.BorderBrush = focused ? PaperPalette.Brush("#694C26") : null;
+            if (picture.RemoveButton != null)
+                picture.RemoveButton.Visibility = focused && picture.Frame.ActualWidth >= 48 && picture.Frame.ActualHeight >= 54
+                    ? Visibility.Visible : Visibility.Collapsed;
+            picture.Frame.BorderBrush = focused ? PaperPalette.Brush("#354AF0") : null;
             picture.Frame.BorderThickness = new Thickness(1);
             SetZIndex(picture.Frame, focused ? 1 : 0);
         }
@@ -376,9 +411,58 @@ public sealed class NotePictures : Canvas
     private void Remove(NoteStore target, Guid note, Guid image)
     {
         if (!editable || store != target || noteId != note) return;
-        target.RemoveImage(note, image);
+        if (!ChangeAttachment(image, restore: false)) return;
+        undone.Clear();
+        deleted.Push(image);
+    }
+
+    internal bool HandlePictureKey(Key key, ModifierKeys modifiers)
+    {
+        if (!editable || body?.IsWebActive == true || store == null || noteId == null) return false;
+        var focused = pictures.FirstOrDefault(picture => picture.Frame.IsKeyboardFocusWithin);
+        if (!IsKeyboardFocused && focused == null) return false;
+        if (modifiers == ModifierKeys.None && focused != null)
+        {
+            if (key == Key.Escape) { Select(null); body?.Focus(); return true; }
+            if (key is Key.Delete or Key.Back) { Remove(store, noteId.Value, focused.Id); return true; }
+        }
+        var undo = modifiers == ModifierKeys.Control && key == Key.Z;
+        var redo = modifiers == ModifierKeys.Control && key == Key.Y ||
+            modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && key == Key.Z;
+        if (!undo && !redo) return false;
+        var from = undo ? deleted : undone;
+        var to = undo ? undone : deleted;
+        if (!from.TryPeek(out var id)) return false;
+        if (ChangeAttachment(id, undo)) to.Push(from.Pop());
+        return true;
+    }
+
+    private bool ChangeAttachment(Guid image, bool restore)
+    {
+        if (store == null || noteId is not Guid note || !editable) return false;
+        try
+        {
+            var edit = history.Prepare(store, note, restore ? [] : [image], restore ? [image] : []);
+            if (edit == null || !store.SaveText(note, null, null, "", "", attachments: edit))
+            {
+                ShowError("Состав изображений изменился. Проверьте листик и повторите действие.");
+                return false;
+            }
+        }
+        catch (Exception ex) when (ex is IOException or Microsoft.Data.Sqlite.SqliteException or UnauthorizedAccessException)
+        {
+            ShowError("Не удалось сохранить изменение изображения.");
+            return false;
+        }
         preview?.Close();
-        Bind(target, note, editable);
+        selected = restore ? image : null;
+        Bind(store, note, editable);
+        if (body?.IsWebActive != true)
+        {
+            Focus();
+            if (restore) pictures.FirstOrDefault(p => p.Id == image)?.Frame.Focus();
+        }
+        return true;
     }
 
     private static bool IsImageFile(string path) => path is { Length: > 3 } && path[1] == ':' && Path.IsPathFullyQualified(path) &&
@@ -499,6 +583,8 @@ public sealed class NotePictures : Canvas
         {
             if (e.Key == Key.Escape) window.Close();
             else if (e.Key == Key.C && Keyboard.Modifiers == ModifierKeys.Control) Copy(bitmap);
+            else if (e.Key is Key.Delete or Key.Back && Keyboard.Modifiers == ModifierKeys.None && removeImage != null)
+            { e.Handled = true; removeImage(); }
         };
         window.Closed += (_, _) => { if (preview == window) preview = null; };
         preview = window;

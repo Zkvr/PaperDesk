@@ -81,3 +81,23 @@ test('an imported Markdown image reference stays intact without becoming an atta
   assert.equal(saved.body, source)
   assert.deepEqual(saved.images, [])
 })
+
+test('image edits respect ownership and can be reversed independently of Markdown changes', async () => {
+  const { attachmentDelta, acceptsAttachments, sameText } = await import('./attachments.mjs')
+  const known = new Map([[id, picture]])
+  const original = schema.nodeFromJSON(codec.read('Before\n\nAfter', [{ ...picture, anchor: 2 }]))
+  const removed = EditorState.create({ doc: original }).tr.delete(original.firstChild.nodeSize, original.firstChild.nodeSize + 1).doc
+  assert.ok(acceptsAttachments(removed, known, 8))
+  assert.ok(sameText(original, removed))
+  const state = EditorState.create({ doc: removed })
+  const replacement = state.tr.insertText('New', 1).doc
+  assert.equal(sameText(original, replacement), false)
+  const restored = codec.write(original.toJSON(), [picture])
+  const empty = codec.write(removed.toJSON(), [picture])
+  assert.deepEqual(attachmentDelta(restored.images, empty.images), { removed: [id], restored: [] })
+  assert.deepEqual(attachmentDelta(empty.images, restored.images), { removed: [], restored: [id] })
+  assert.equal(acceptsAttachments(original, new Map(), 8), false)
+  assert.equal(acceptsAttachments(original, known, 0), false)
+  const duplicate = EditorState.create({ doc: original }).tr.insert(0, original.child(1)).doc
+  assert.equal(acceptsAttachments(duplicate, known, 8), false)
+})

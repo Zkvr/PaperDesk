@@ -49,7 +49,9 @@ body { margin: 0; background: transparent; color: #22212c; font: 16px/1.45 Onest
 .tiptap [data-resize-container]:has(img[data-mode=overlay][data-side=right]) { justify-content: end; }
 .tiptap [data-resize-handle] { width: 14px; height: 14px; border-radius: 4px; background: #fffefa; border: 1px solid #354af0; display: none; }
 .tiptap .ProseMirror-selectednode [data-resize-handle], .tiptap [data-resize-container]:hover [data-resize-handle], .tiptap [data-resize-state=true] [data-resize-handle] { display: block; }
-.tiptap .ProseMirror-selectednode img { outline: 2px solid #354af0; }
+.tiptap .ProseMirror-selectednode img { outline: 2px solid #354af0; outline-offset: 1px; border-radius: 2px; }
+.tiptap[contenteditable=false] [data-resize-handle] { display: none; }
+.tiptap img[data-picture] { cursor: pointer; }
 .tiptap .ProseMirror-gapcursor::after { border-top: 1px solid #6c5634; }
 #menu { position: fixed; z-index: 4; box-sizing: border-box; width: max-content; max-width: 100%; max-height: 85vh; overflow: auto; padding: 5px; border-radius: 8px; border: 1px solid #22212c24; background: #fffefa; color: #22212c; box-shadow: 0 4px 12px #0003; }
 #menu button { display: block; width: 100%; padding: 6px 9px; border: 0; background: transparent; color: inherit; text-align: left; font: 13px Onest, "Segoe UI", sans-serif; cursor: pointer; border-radius: 4px; }
@@ -58,3 +60,11 @@ body { margin: 0; background: transparent; color: #22212c; font: 16px/1.45 Onest
 .tiptap :is(ul[data-type=taskList]) li[data-checked=true] > div > p { text-decoration: line-through; text-decoration-thickness: 1.3px; color: #4a4652; }
 .tiptap ::selection { background: #4656ee36; }
 .tiptap :focus-visible:not(.ProseMirror) { outline: 2px solid #354af0; outline-offset: 1px; }
+
+#remove-picture {
+  position: fixed; z-index: 3; background: #fffefa; color: #24283b;
+  border: 1px solid #2025453b; box-shadow: 0 1px 5px #11172c22;
+  border-radius: 6px; cursor: pointer; padding: 0; width: 24px; height: 24px;
+  font: 20px/20px Onest, sans-serif;
+}
+#remove-picture:hover, #remove-picture:focus-visible { color: #b52d20; border-color: currentColor; }

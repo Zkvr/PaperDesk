@@ -439,6 +439,38 @@ static class WebEditorChecks
             var added = desk.Store.ImageIds(note.Id).Last();
             await Until(async () => await Eval(wide, $"document.querySelector('img[data-picture=\"{added}\"]')?.naturalWidth === 64") == "true",
                 "the dropped attachment must render");
+            var savedBody = desk.Store.Find(note.Id)!.Note.Body;
+            var savedImages = desk.Store.ImageIds(note.Id);
+            var pngBeforeDelete = desk.Store.ReadImage(note.Id, added)!;
+            foreach (var (key, code) in new[] { ("Delete", 46), ("Backspace", 8) })
+            {
+                var center = JsonSerializer.Deserialize<double[]>(await Eval(wide, $$"""
+                    (() => {
+                        const img = document.querySelector('img[data-picture="{{added}}"]');
+                        img.scrollIntoView({block:'center'});
+                        const b = img.getBoundingClientRect();
+                        return [b.left + b.width / 2, b.top + b.height / 2];
+                    })()
+                    """))!;
+                foreach (var type in new[] { "mousePressed", "mouseReleased" })
+                    await wide.CoreWebView2.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent",
+                        JsonSerializer.Serialize(new { type, x = center[0], y = center[1], button = "left", clickCount = 1 }));
+                await Key(wide, key, code);
+                await Until(() => Task.FromResult(desk.Store.ImageIds(note.Id).Count == 1), key + " should delete only the clicked picture");
+                Require(desk.Store.Find(note.Id)!.Note.Body == savedBody, "Deleting a picture must leave Markdown untouched.");
+                await Until(async () => await Eval(narrow, "document.querySelectorAll('img').length") == "1", "The other window must see the deletion");
+                await Key(wide, "z", 90, modifiers: 2, code: "KeyZ");
+                await Until(() => Task.FromResult(desk.Store.ImageIds(note.Id).SequenceEqual(savedImages)), "Undo must restore the image order");
+                await Until(async () => await Eval(wide, $"document.querySelector('img[data-picture=\"{added}\"]')?.naturalWidth === 64") == "true",
+                    "Restored picture must render");
+                Require(desk.Store.ReadImage(note.Id, added)!.SequenceEqual(pngBeforeDelete) && desk.Store.Find(note.Id)!.Note.Body == savedBody,
+                    "Undo must restore the same pixels and text.");
+            }
+            await Key(wide, "y", 89, modifiers: 2, code: "KeyY");
+            await Until(() => Task.FromResult(desk.Store.ImageIds(note.Id).Count == 1), "Redo must remove the same picture");
+            await Key(wide, "z", 90, modifiers: 2, code: "KeyZ");
+            await Until(() => Task.FromResult(desk.Store.ImageIds(note.Id).SequenceEqual(savedImages)), "Undo must work after redo");
+            Console.WriteLine("PASS WebView2 picture click, Delete, Backspace, undo, redo, original PNG, second window and Markdown");
             await Eval(wide, $"document.querySelector('img[data-picture=\"{added}\"]').dispatchEvent(new MouseEvent('contextmenu', {{bubbles:true}})); " +
                 "[...document.querySelectorAll('#menu button')].find(button => button.textContent === 'Удалить изображение').click()");
             await Until(() => Task.FromResult(desk.Store.ImageIds(note.Id).Count == 1), "removing the added image must keep the original image");

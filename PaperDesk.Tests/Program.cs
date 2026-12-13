@@ -7,6 +7,29 @@ if (args is ["--interrupted-write", var interruptedPath])
 
 var tests = new (string Name, Action Run)[]
 {
+    ("Image deletion, text replacement, undo and stale revisions are atomic and note-scoped", () => WithStore(store => {
+        var note = new Note { Body = "One\n\nTwo" };
+        var png = TestPng();
+        store.Save(note);
+        var layout = new NoteImageLayout(.12, .25, .6, ImageTextMode.Inline, 2);
+        store.AddImages(note.Id, [png, png], layout);
+        var original = store.ImageIds(note.Id).ToArray();
+        var remove = new AttachmentEdit(original, [original[1]], []);
+        Equal(false, store.SaveText(note.Id, null, "Wrong", "", "stale", attachments: remove));
+        Equal(2, store.ImageIds(note.Id).Count);
+        Equal(true, store.SaveText(note.Id, null, "Two", "", note.Body, attachments: remove));
+        Equal(original[1], store.ImageIds(note.Id).Single());
+        Equal(false, store.SaveText(note.Id, null, "Unrelated", "", "Two", attachments: remove));
+        var forged = new AttachmentEdit([original[1]], original, [new NoteImage(Guid.NewGuid(), original[0], png, layout)]);
+        Equal(false, store.SaveText(note.Id, null, "Bad", "", "Two", attachments: forged));
+        Equal("Two", store.Find(note.Id)!.Note.Body);
+        var undo = forged with { Restore = [new NoteImage(note.Id, original[0], png, layout)] };
+        Equal(true, store.SaveText(note.Id, null, note.Body, "", "Two", attachments: undo));
+        Equal(true, original.SequenceEqual(store.ImageIds(note.Id)));
+        Equal(true, store.ReadImage(note.Id, original[0])!.SequenceEqual(png));
+        Equal(layout, store.ImageLayouts(note.Id)[0].Layout);
+        Equal(note.Body, store.Find(note.Id)!.Note.Body);
+    })),
     ("Keeping both versions preserves the local clip after purging the other version", () => WithStore(store => {
         var png = TestPng();
         var id = store.CreateClip(png, new Placement { Color = "#B7DBDA" });

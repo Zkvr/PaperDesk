@@ -253,6 +253,7 @@ public sealed partial class NoteBodyEditor
     {
         type = "load", revision = document.Revision, body = document.Body, maxChangeChars = MaxChangeChars,
         images = document.Store.ImageLayouts(document.Id).Select(picture => WebPicture.From(picture.Id, picture.Layout)).ToArray(),
+        imageLimit = NoteImage.MaxPerNote,
         editable, font = PaperType.Name(FontFamily), fontSize = FontSize, canSearch = webSearch != null,
         russian = L.IsRussian
     }, WebJson);
@@ -301,11 +302,29 @@ public sealed partial class NoteBodyEditor
         }
         if (message.Type == "change" && editable && message.Body != null)
         {
-            var layouts = ReadWebLayouts(current, message.Body, message.Images);
             var shownBody = message.Before ?? current.Body;
-            webDesk!.SaveEditorText(current.Store, current.Id, null, message.Body, row.Note.Title, shownBody, layouts);
+            var membership = message.Removed is { Length: > 0 } || message.Restored is { Length: > 0 };
+            if (membership)
+            {
+                if (!ApplyPictureChange(current, message, row.Note, shownBody))
+                {
+                    // A concurrent edit or storage failure must never delete a different image.
+                    // Preserve any accompanying text via the regular recovery path, then resync.
+                    if (shownBody != message.Body)
+                        webDesk!.SaveEditorText(current.Store, current.Id, null, message.Body, row.Note.Title, shownBody);
+                    current.LastLoad = null;
+                    QueueWebSync();
+                    webDesk!.ShowWarning(L.T("Состав изображений изменился. Проверьте листик и повторите действие."));
+                    return;
+                }
+            }
+            else
+            {
+                var layouts = ReadWebLayouts(current, message.Body, message.Images);
+                webDesk!.SaveEditorText(current.Store, current.Id, null, message.Body, row.Note.Title, shownBody, layouts);
+            }
             current.Body = message.Body;
-            current.LastLoad = WebLoad(current, editable);
+            current.LastLoad = WebLoad(current, pictures?.WebNote?.CanAttach ?? editable);
             return;
         }
         if (pictures?.WebNote is not { } active || active.Store != current.Store || active.Id != current.Id ||
@@ -318,6 +337,8 @@ public sealed partial class NoteBodyEditor
             case "title": titleBox?.Focus(); break;
             case "newNote": webNewNote?.Invoke(); break;
             case "search": webSearch?.Invoke(); break;
+            case "trace" when Window.GetWindow(this) is Views.StickyWindow sheet:
+                sheet.SetInteraction(Views.SheetInteraction.Trace); break;
             case "image" when message.Id is Guid image:
                 pictures.WebPicture(image, message.Action ?? "");
                 break;
@@ -330,6 +351,23 @@ public sealed partial class NoteBodyEditor
                 }
                 catch (FormatException) { }
                 break;
+        }
+    }
+
+    private static bool ApplyPictureChange(WebDocument current, WebMessage message, Note note, string shownBody)
+    {
+        if (message.Images is not { Length: <= NoteImage.MaxPerNote } images || images.Any(p => p == null)) return false;
+        try
+        {
+            var edit = current.Attachments.Prepare(current.Store, current.Id, message.Removed ?? [], message.Restored ?? []);
+            if (edit == null || edit.After.Length != images.Length || !edit.After.ToHashSet().SetEquals(images.Select(p => p.Id)))
+                return false;
+            var layouts = ReadWebLayouts(current, message.Body!, images);
+            return current.Store.SaveText(current.Id, null, message.Body, note.Title, shownBody, layouts, edit);
+        }
+        catch (Exception ex) when (ex is IOException or Microsoft.Data.Sqlite.SqliteException or UnauthorizedAccessException)
+        {
+            return false;
         }
     }
 
@@ -351,6 +389,7 @@ public sealed partial class NoteBodyEditor
 
     private sealed class WebDocument(NoteStore store, Guid id, string body)
     {
+        public AttachmentHistory Attachments { get; } = new();
         public Guid Revision { get; } = Guid.NewGuid();
         public NoteStore Store { get; } = store;
         public Guid Id { get; } = id;
@@ -359,7 +398,7 @@ public sealed partial class NoteBodyEditor
     }
 
     private sealed record WebMessage(string Type, Guid Revision, string? Body, string? Before, WebPicture[]? Images,
-        bool Editing, Guid? Id, string? Action, string? Data, int Anchor, bool InTable);
+        bool Editing, Guid? Id, string? Action, string? Data, int Anchor, bool InTable, Guid[]? Removed, Guid[]? Restored);
 
     private sealed record WebPicture(Guid Id, string Mode, double X, double Y, double Width, int Anchor)
     {

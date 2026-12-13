@@ -1,21 +1,27 @@
 import { Editor, Extension } from '@tiptap/core'
-import { EditorState, Plugin } from '@tiptap/pm/state'
+import { EditorState, NodeSelection, Plugin } from '@tiptap/pm/state'
+import { closeHistory } from '@tiptap/pm/history'
+import { acceptsAttachments, attachmentDelta, attachmentIds, sameText } from './attachments.mjs'
 import { createDocumentCodec } from './document.mjs'
 
 const bridge = window.chrome?.webview
 const codec = createDocumentCodec(crypto.randomUUID())
 const menu = document.querySelector('#menu')
 const sizeWarning = document.querySelector('#size-warning')
-let scope, loading = false, allowedImages = new Set(), readOnly = true, sentBody
+let scope, loading = false, allowedImages = new Map(), readOnly = true, sentBody
 const send = (type, data = {}) => bridge?.postMessage({ type, revision: scope?.revision, ...data })
 const label = (ru, en) => scope?.russian ? ru : en
 
-function imageIds(doc) {
-  const ids = []
-  doc.descendants((node, _position, parent) => {
-    if (node.type.name === 'image') ids.push(parent === doc ? node.attrs.id : null)
+function removePicture(id) {
+  if (readOnly || !scope) return false
+  let range
+  editor.state.doc.forEach((node, at) => {
+    if (node.type.name === 'image' && node.attrs.id === id) range = [at, at + node.nodeSize]
   })
-  return ids
+  if (!range) return false
+  editor.view.dispatch(closeHistory(editor.state.tr).delete(...range).scrollIntoView())
+  editor.view.focus()
+  return true
 }
 
 function insertionAnchor(at) {
@@ -32,9 +38,7 @@ const imageOwnership = Extension.create({
     return [new Plugin({
       filterTransaction(transaction) {
         if (loading || !transaction.docChanged) return true
-        const ids = imageIds(transaction.doc)
-        return ids.length === allowedImages.size && ids.every(id => allowedImages.has(id)) &&
-          new Set(ids).size === ids.length
+        return !readOnly && acceptsAttachments(transaction.doc, allowedImages, scope?.imageLimit ?? 8)
       },
     })]
   },
@@ -47,6 +51,31 @@ const editor = new Editor({
   editable: false,
   editorProps: {
     attributes: { 'aria-label': 'Note editor', spellcheck: 'false' },
+    handleClickOn(view, _pos, node, nodePos, event, direct) {
+      if (!direct || node.type.name !== 'image' || event.button !== 0) return false
+      if (event.detail > 1) { send('image', { id: node.attrs.id, action: 'open' }); return true }
+      if (readOnly) return false
+      view.dispatch(view.state.tr.setSelection(NodeSelection.create(view.state.doc, nodePos)))
+      view.focus()
+      return true
+    },
+    handleKeyDown(view, event) {
+      if (readOnly || event.isComposing || event.altKey || event.ctrlKey || event.metaKey ||
+        !['Backspace', 'Delete'].includes(event.key)) return false
+      const { selection, doc } = view.state
+      if (selection instanceof NodeSelection && selection.node.type.name === 'image')
+        return removePicture(selection.node.attrs.id)
+      // From a neighboring text block the first key selects the image; a second removes it.
+      // Keep native joins for empty lines, table cells and list items.
+      const here = selection.$from
+      if (!selection.empty || here.depth !== 1 || !here.parent.content.size) return false
+      const before = event.key === 'Backspace'
+      if (here.parentOffset !== (before ? 0 : here.parent.content.size)) return false
+      const at = before ? here.before(1) - 1 : here.after(1)
+      if (at < 0 || doc.nodeAt(at)?.type.name !== 'image') return false
+      view.dispatch(view.state.tr.setSelection(NodeSelection.create(doc, at)).scrollIntoView())
+      return true
+    },
     handlePaste(_view, event) {
       if (readOnly || !Array.from(event.clipboardData?.items ?? []).some(item => item.type.startsWith('image/'))) return false
       send('paste', { anchor: insertionAnchor() })
@@ -71,14 +100,23 @@ const editor = new Editor({
   },
   onFocus: () => send('focus', { editing: true }),
   onBlur: () => send('focus', { editing: false }),
-  onUpdate({ editor: current }) {
+  onUpdate({ editor: current, transaction }) {
     if (loading || !scope || readOnly) return
-    const saved = codec.write(current.getJSON(), scope.images)
+    const saved = codec.write(current.getJSON(), [...allowedImages.values()])
+    // Never infer a deletion from a Markdown parser or serializer omission.
+    const real = new Set(attachmentIds(current.state.doc))
+    if (real.size !== saved.images.length || saved.images.some(item => !real.has(item.id))) {
+      sizeWarning.textContent = label('Не удалось сохранить разметку изображений.', 'Could not save this image layout.')
+      sizeWarning.hidden = false
+      return
+    }
+    const delta = attachmentDelta(scope.images, saved.images)
+    const picturesOnly = (delta.removed.length || delta.restored.length) && sameText(transaction.before, current.state.doc)
     const newline = scope.body.includes('\r\n') ? '\r\n' : '\n'
-    const body = saved.body.replace(/\n/g, newline)
+    const body = picturesOnly ? sentBody : saved.body.replace(/\n/g, newline)
     sizeWarning.hidden = true
     if (body === sentBody && JSON.stringify(saved.images) === JSON.stringify(scope.images)) return
-    const change = { type: 'change', revision: scope.revision, images: saved.images, body, before: sentBody }
+    const change = { type: 'change', revision: scope.revision, images: saved.images, body, before: sentBody, ...delta }
     // Each UTF-16 code unit needs at most six JSON characters. Skip the extra pass for small edits.
     if ((body.length + sentBody.length) * 6 + 4096 > scope.maxChangeChars &&
         JSON.stringify(change).length > scope.maxChangeChars) {
@@ -91,8 +129,47 @@ const editor = new Editor({
     bridge?.postMessage(change)
     sentBody = body
     scope.images = saved.images
+    for (const picture of saved.images) allowedImages.set(picture.id, picture)
   },
 })
+
+// A selection affordance outside the editable DOM cannot become part of a pasted note.
+const removeButton = document.createElement('button')
+removeButton.id = 'remove-picture'
+removeButton.hidden = true
+removeButton.type = 'button'
+removeButton.textContent = '×'
+document.body.append(removeButton)
+let removeFrame
+function moveRemoveButton() {
+  cancelAnimationFrame(removeFrame)
+  removeFrame = requestAnimationFrame(() => {
+    const { selection } = editor.state
+    const id = selection instanceof NodeSelection && selection.node.type.name === 'image' ? selection.node.attrs.id : null
+    const img = !readOnly && id && editor.view.dom.querySelector('img[data-picture="' + CSS.escape(id) + '"]')
+    const bounds = img && img.getBoundingClientRect()
+    removeButton.hidden = !bounds || bounds.width < 48 || bounds.height < 50 || bounds.bottom < 45 ||
+      bounds.top > innerHeight - 29 || !editor.isFocused && document.activeElement !== removeButton
+    if (removeButton.hidden) return
+    removeButton.dataset.id = id
+    removeButton.title = label('Удалить изображение', 'Remove image')
+    removeButton.setAttribute('aria-label', removeButton.title)
+    removeButton.style.top = Math.max(3, bounds.top + 4) + 'px'
+    removeButton.style.left = Math.max(0, Math.min(innerWidth, bounds.right) - 28) + 'px'
+  })
+}
+removeButton.onmousedown = event => event.preventDefault()
+removeButton.onclick = () => {
+  const { selection } = editor.state
+  if (selection instanceof NodeSelection && selection.node.attrs.id === removeButton.dataset.id)
+    removePicture(removeButton.dataset.id)
+}
+editor.on('selectionUpdate', moveRemoveButton)
+editor.on('focus', moveRemoveButton)
+editor.on('blur', moveRemoveButton)
+window.addEventListener('scroll', moveRemoveButton, { passive: true })
+window.addEventListener('resize', moveRemoveButton)
+editor.view.dom.addEventListener('load', moveRemoveButton, true)
 
 function load(message) {
   const same = scope?.revision === message.revision
@@ -105,7 +182,9 @@ function load(message) {
   document.documentElement.lang = message.russian ? 'ru' : 'en'
   document.body.style.fontSize = message.fontSize + 'px'
   document.body.style.fontFamily = message.font + ', "Segoe UI", sans-serif'
+  editor.view.dom.setAttribute('aria-label', label('Текст заметки', 'Note editor'))
   editor.setEditable(!readOnly, false)
+  moveRemoveButton()
   if (alreadyCurrent) return
   menu.hidden = true
   loading = true
@@ -113,7 +192,11 @@ function load(message) {
     const json = codec.read(message.body, message.images)
     if (!json.content?.length) json.content = [{ type: 'paragraph' }]
     if (json.content.at(-1)?.type === 'image') json.content.push({ type: 'paragraph' })
-    allowedImages = new Set(message.images.map(picture => picture.id))
+    if (!same) allowedImages.clear()
+    for (const picture of message.images) allowedImages.set(picture.id, picture)
+    const ids = json.content.filter(node => node.type === 'image').map(node => node.attrs.id)
+    if (ids.length !== message.images.length || message.images.some(item => !ids.includes(item.id)))
+      throw new Error('Unresolved attachment')
     if (same) editor.chain().setMeta('addToHistory', false).setContent(json, { emitUpdate: false }).run()
     else {
       const { schema, plugins } = editor.state
@@ -196,13 +279,14 @@ document.addEventListener('contextmenu', event => {
           editor.chain().focus().setNodeSelection(position).updateAttributes('image', { mode }).run()
       }])
     }
-    entries.push([label('Удалить изображение', 'Remove image'), () => send('image', { id, action: 'remove' })])
+    entries.push([label('Удалить изображение', 'Remove image'), () => removePicture(id)])
   }
   showMenu(entries, event.clientX, event.clientY)
 })
 document.addEventListener('pointerdown', event => { if (!menu.contains(event.target)) menu.hidden = true })
 document.addEventListener('keydown', event => {
   if (event.key === 'Escape' && !menu.hidden) { menu.hidden = true; event.preventDefault() }
+  if (event.ctrlKey && event.shiftKey && event.code === 'KeyT' && !scope?.canSearch) { event.preventDefault(); send('trace') }
   if (event.ctrlKey && event.shiftKey && event.code === 'KeyF') { event.preventDefault(); requestFormat() }
   if (event.ctrlKey && !event.shiftKey && event.code === 'KeyN') { event.preventDefault(); send('newNote') }
   if (scope?.canSearch && event.ctrlKey && !event.shiftKey && !event.altKey && event.code === 'KeyF') {
