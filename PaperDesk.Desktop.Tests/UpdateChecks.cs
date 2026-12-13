@@ -20,52 +20,115 @@ static class UpdateChecks
     private static async Task CheckRelease(string folder)
     {
         var bytes = "Synthetic release asset"u8.ToArray();
-        var digest = Convert.ToHexString(SHA256.HashData(bytes));
         var token = CancellationToken.None;
-        const string zip = "PaperDesk-Portable-win-x64.zip";
-        const string setup = "PaperDesk-Setup-win-x64.exe";
+        const string zip = UpdateManifest.Portable;
+        const string setup = UpdateManifest.Setup;
+        using var signer = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var pin = signer.ExportSubjectPublicKeyInfoPem();
+        var assets = new Dictionary<string, byte[]>();
+        var mutation = "";
         using var http = new HttpClient(new FakeHttp(request =>
         {
             var uri = request.RequestUri!;
-            if (uri.AbsolutePath.EndsWith("/latest")) return JsonResponse(Release("v0.9.0", prerelease: false));
+            if (uri.AbsolutePath.EndsWith("/latest"))
+                return mutation == "404" ? new HttpResponseMessage(HttpStatusCode.NotFound) : JsonResponse(Release("v1.0.0", prerelease: false));
             if (uri.Host == "api.github.com") return JsonResponse(new[]
             {
-                Release("v1.0.0", draft: true, prerelease: false), Release("v0.8.1-beta.9"),
-                Release("v0.8.1-rc", badUrl: true), Release("v0.8.1-beta.10"), Release("v0.7.0-rc"),
+                Release("v1.0.1", draft: true, prerelease: false), Release("v0.8.1-beta.9"),
+                Release("v0.8.1-beta.10"), Release("v0.7.0-rc"),
             });
-            if (uri.Host == "github.com") return Redirect("https://release-assets.githubusercontent.com/paperdesk-fixture");
-            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(bytes) };
+            if (uri.Host == "github.com" && uri.AbsolutePath.EndsWith(".zip"))
+                return Redirect("https://release-assets.githubusercontent.com/paperdesk-fixture");
+            var payload = uri.Host == "github.com" ? assets[uri.AbsolutePath] : bytes;
+            if (mutation == "truncated" && uri.Host != "github.com") payload = bytes[..^1];
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(payload) };
         }));
-        var releases = new ReleaseUpdates(http);
+        var releases = new ReleaseUpdates(http, pin);
         var portable = await releases.FindAsync("0.8.0-beta", installed: false, token);
-        Require(portable is { Tag: "v0.8.1-beta.10", AssetName: zip }, "Preview ordering, asset URL and draft handling");
+        Require(portable is { Tag: "v0.8.1-beta.10", AssetName: zip, Notes: "Turn a page." }, "Preview ordering, signed notes and draft handling");
         var installed = await releases.FindAsync("0.8.0", installed: true, token);
-        Require(installed is { Tag: "v0.9.0", AssetName: setup }, "Stable builds select a stable installer");
-        Require(await releases.FindAsync("0.9.0", installed: false, token) == null, "The current stable version must not update itself");
+        Require(installed is { Tag: "v1.0.0", AssetName: setup }, "Stable builds select a stable installer");
+        Require(await releases.FindAsync("1.0.0", installed: false, token) == null, "A stable version must not update itself");
+        Require(await releases.FindAsync("1.0.1", installed: false, token) == null, "Downgrades must be ignored");
+        mutation = "404";
+        Require(await releases.FindAsync("0.5.0", false, token) == null, "A repository can have no stable release yet.");
+        foreach (var problem in new[] { "URL", "duplicate", "signature", "missing", "tag", "metadata", "notes", "digest", "package" })
+        {
+            mutation = problem;
+            await RejectAsync(() => releases.FindAsync("0.8.0", false, token));
+        }
+        mutation = "";
+        await RejectAsync(() => new ReleaseUpdates(http).FindAsync("0.8.0", false, token));
+        Require(UpdateManifest.PublicKey.Contains("BEGIN PUBLIC KEY"), "The production pin must be embedded.");
+        Console.WriteLine("PASS signed notes, P-256 publisher pin, version policy, missing assets, duplicates, URL, tag replay and tampered packages");
         var verified = await releases.DownloadAsync(portable!, folder, null, token);
-        Require(File.ReadAllBytes(verified).SequenceEqual(bytes), "Verified bytes must reach the final package path");
+        await using (var locked = await ReleaseUpdates.OpenVerified(portable!, verified, token))
+        {
+            Require(locked.Position == 0 && File.ReadAllBytes(verified).SequenceEqual(bytes), "Verified bytes must reach the final path");
+            try
+            {
+                File.WriteAllText(verified, "replacement");
+                throw new InvalidOperationException("The update must remain locked until handoff.");
+            }
+            catch (IOException) { }
+        }
+        File.WriteAllBytes(verified, new byte[bytes.Length]);
+        await RejectAsync(() => ReleaseUpdates.OpenVerified(portable!, verified, token));
         var invalid = Directory.CreateDirectory(Path.Combine(folder, "invalid")).FullName;
         await RejectAsync(() => releases.DownloadAsync(portable! with { Size = bytes.Length + 1 }, invalid, null, token));
         await RejectAsync(() => releases.DownloadAsync(portable! with { Sha256 = new string('0', 64) }, invalid, null, token));
-        Require(!File.Exists(Path.Combine(invalid, zip)), "An invalid hash must never publish the downloaded package");
-
+        mutation = "truncated";
+        await RejectAsync(() => releases.DownloadAsync(portable!, invalid, null, token));
+        mutation = "";
+        using var cancelled = new CancellationTokenSource();
+        try
+        {
+            await releases.DownloadAsync(portable!, invalid, new CancelOnProgress(cancelled), cancelled.Token);
+            throw new InvalidOperationException("An interrupted download cannot be installed.");
+        }
+        catch (OperationCanceledException) { }
+        Require(!Directory.EnumerateFiles(invalid).Any(), "An invalid or interrupted download must not leave a package");
         using var foreign = new HttpClient(new FakeHttp(request =>
         {
-            Require(request.RequestUri!.Host == "github.com", "Foreign redirect must be refused before contacting the host");
+            Require(request.RequestUri!.Host == "github.com", "Foreign redirects must be refused before contacting the host");
             return Redirect("https://example.test/paperdesk-fixture");
         }));
         await RejectAsync(() => new ReleaseUpdates(foreign).DownloadAsync(portable!, invalid, null, token));
-        Console.WriteLine("PASS GitHub release selection, length and SHA-256 verification, and redirect restrictions");
+        Console.WriteLine("PASS stable selection, length, SHA-256, second verification, handoff lock, cancellation, cleanup and safe redirects");
 
-        object Release(string tag, bool draft = false, bool prerelease = true, bool badUrl = false) => new
+        static string Hash(byte[] value) => Convert.ToHexString(SHA256.HashData(value));
+        object Release(string tag, bool draft = false, bool prerelease = true)
         {
-            tag_name = tag, draft, prerelease,
-            assets = new[] { zip, setup }.Select(name => new
+            var document = new UpdateManifest(1, mutation == "tag" ? "v9.0.0" : tag, "Turn a page.",
+                [new(setup, bytes.Length, Hash(bytes)), new(zip, bytes.Length, mutation == "package" ? new string('0', 64) : Hash(bytes))]);
+            var data = JsonSerializer.SerializeToUtf8Bytes(document);
+            var sig = signer.SignData(data, HashAlgorithmName.SHA256, DSASignatureFormat.IeeeP1363FixedFieldConcatenation);
+            if (mutation == "signature") sig[0] ^= 0x7f;
+            if (mutation == "notes") data[20] ^= 0x1;
+            var files = new List<(string Name, byte[] Content)> { (zip, bytes), (setup, bytes), (UpdateManifest.Name, data) };
+            if (mutation != "missing") files.Add((UpdateManifest.Signature, sig));
+            if (mutation == "duplicate") files.Add((zip, bytes));
+            return new
             {
-                name, size = bytes.Length, state = "uploaded", digest = "sha256:" + digest,
-                browser_download_url = $"https://{(badUrl ? "example.test" : "github.com")}/Zkvr/PaperDesk/releases/download/{tag}/{name}"
-            })
-        };
+                tag_name = tag, draft, prerelease,
+                assets = files.Select(file =>
+                {
+                    var path = $"/Zkvr/PaperDesk/releases/download/{tag}/{file.Name}";
+                    assets[path] = file.Content;
+                    return new
+                    {
+                        name = file.Name, size = file.Content.Length + (mutation == "metadata" ? 1 : 0), state = "uploaded",
+                        digest = "sha256:" + (mutation == "digest" ? new string('9', 64) : Hash(file.Content)),
+                        browser_download_url = "https://" + (mutation == "URL" ? "example.test" : "github.com") + path
+                    };
+                })
+            };
+        }
+    }
+
+    private sealed class CancelOnProgress(CancellationTokenSource source) : IProgress<int>
+    {
+        public void Report(int value) => source.Cancel();
     }
 
     private static async Task CheckPortable(string folder)
@@ -103,7 +166,7 @@ static class UpdateChecks
     private static HttpResponseMessage Redirect(string address) => new(HttpStatusCode.Redirect)
         { Headers = { Location = new Uri(address) } };
 
-    private static async Task RejectAsync(Func<Task<string>> action)
+    private static async Task RejectAsync<T>(Func<Task<T>> action)
     {
         try { _ = await action(); }
         catch (InvalidDataException) { return; }

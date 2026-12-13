@@ -4,9 +4,16 @@
     <UseWPF>true</UseWPF><UseWindowsForms>true</UseWindowsForms><ImplicitUsings>disable</ImplicitUsings>
     <AssemblyName>PaperDesk</AssemblyName><ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>paperdesk.ico</ApplicationIcon>
-    <Version>0.11.0-preview.1</Version><Product>PaperDesk</Product>
+    <Version>1.0.0</Version>
+    <Product>PaperDesk</Product>
+    <Authors>Zkvr</Authors>
+    <Company>Zkvr</Company>
+    <Copyright>Copyright © 2026 Zkvr</Copyright>
+    <Description>Desktop notes, screen clips and project folders for Windows</Description>
+    <RepositoryUrl>https://github.com/Zkvr/PaperDesk</RepositoryUrl>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="Assets/update-public.pem" LogicalName="PaperDesk.UpdatePublicKey"/>
     <Resource Include="Assets/mark.png"/>
     <Resource Include="Assets/Fonts/*.ttf"/>
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4314.35" />
