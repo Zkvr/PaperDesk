@@ -2,19 +2,47 @@ using System.Windows.Automation;
 using System.Windows.Controls.Primitives;
 using PaperDesk.Desktop.Controls;
 using PaperDesk.Desktop.Services;
+using PaperDesk.Desktop.Win32Interop;
 
 namespace PaperDesk.Desktop.Views;
 
 internal sealed class SettingsWindow : UtilityWindow
 {
     private readonly DeskController desk;
-    private readonly TextBlock message = Secondary("");
+    private TextBlock message = Secondary("");
 
-    internal SettingsWindow(DeskController controller) : base(L.T("Параметры"), null, 788, 554)
+    internal SettingsWindow(DeskController controller) : base(L.T("Параметры"), null, 824, 594)
     {
         desk = controller;
+        Build();
+    }
+
+    private void Build()
+    {
+        Body.Children.Clear();
+        RefreshHeading(L.T("Параметры"));
+        message = Secondary("");
         var settings = desk.Settings;
         var appearance = Section(L.T("Оформление"));
+        var languageBar = new DockPanel { Margin = new Thickness(0, 0, 2, 8) };
+        var language = new ComboBox { Width = 173, HorizontalAlignment = HorizontalAlignment.Right };
+        AutomationProperties.SetAutomationId(language, "InterfaceLanguage");
+        AutomationProperties.SetName(language, L.T("Язык интерфейса"));
+        foreach (var (id, label) in new[] { ("system", L.T("Как в Windows")), ("ru", "Русский"), ("en", "English") })
+        {
+            var item = new ComboBoxItem { Content = label, Tag = id };
+            language.Items.Add(item);
+            if (settings.Language == id) language.SelectedItem = item;
+        }
+        if (language.SelectedItem == null) language.SelectedIndex = 0;
+        DockPanel.SetDock(language, Dock.Right);
+        languageBar.Children.Add(language);
+        languageBar.Children.Add(new TextBlock
+        {
+            Text = L.T("Язык интерфейса"), VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap,
+            FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 9, 0)
+        });
+        appearance.Children.Add(languageBar);
         appearance.Children.Add(ThemeChoices());
         Group(appearance, L.T("Листики на рабочем столе"));
         var animations = Option(appearance, L.T("Анимации листиков"), settings.Animations);
@@ -35,13 +63,29 @@ internal sealed class SettingsWindow : UtilityWindow
         startup.Unchecked += (_, _) => tray.IsEnabled = false;
         var notes = Option(behavior, L.T("При запуске показывать открытые листики"), settings.ShowNotesAtStartup);
 
+        var workspace = Section(L.T("Поверх окон"));
+        var pin = Option(workspace, L.T("Закреплять лист при переносе на другое приложение"), settings.PinOverApps);
+        var fullscreen = Option(workspace, L.T("Скрывать листики в полноэкранном режиме"), settings.HideInFullScreen);
+        AutomationProperties.SetAutomationId(fullscreen, "QuietFullScreen");
+        workspace.Children.Add(Secondary(L.T("Листики вернутся, когда вы выйдете из игры, видео или презентации.")));
+        Group(workspace, L.T("Исключения"));
+        workspace.Children.Add(Secondary(L.T("Укажите имена программ через запятую, например game.exe, player.exe. Исключения действуют и при выключенной автоматике.")));
+        var hide = Field(workspace, L.T("Всегда скрывать"), string.Join(", ", (settings.HideForApps ?? []).Select(name => name + ".exe")));
+        var show = Field(workspace, L.T("Всегда показывать"), string.Join(", ", (settings.KeepVisibleApps ?? []).Select(name => name + ".exe")));
+        AutomationProperties.SetAutomationId(hide, "HideForApps");
+        AutomationProperties.SetAutomationId(show, "KeepVisibleApps");
+
         var keys = Section(L.T("Горячие клавиши"));
         var shortcut = Field(keys, L.T("Новый листик"), settings.Hotkey);
         var summon = Field(keys, L.T("Вызвать заметки поверх окон"), settings.SummonHotkey);
         var clip = Field(keys, L.T("Вырезать фрагмент"), settings.ClipHotkey);
         keys.Children.Add(Secondary(L.T("Введите сочетание, например Ctrl+Alt+N.")));
 
+        keys.Children.Add(Secondary(L.T("Оставьте поле пустым, чтобы отключить сочетание. Вызов заметок возвращает редактирование всех листиков.")));
+        keys.Children.Add(Secondary(L.T("Ctrl+Shift+T включает кальку в активном листике.")));
+
         var save = new Button { Content = L.T("Сохранить параметры"), Padding = new Thickness(14, 7, 14, 7), VerticalAlignment = VerticalAlignment.Center, Style = (Style)FindResource("AccentButton") };
+        AutomationProperties.SetAutomationId(save, "SaveSettings");
         var footer = new DockPanel { Margin = new Thickness(20, 0, 18, 14) };
         message.VerticalAlignment = VerticalAlignment.Center;
         message.Margin = new Thickness(0, 0, 9, 0);
@@ -50,7 +94,16 @@ internal sealed class SettingsWindow : UtilityWindow
         folder.TextWrapping = TextWrapping.NoWrap;
         folder.ToolTip = desk.DataRoot;
         folder.FontSize = 11;
-        if (desk.HotkeyWarning.Length > 0) message.Text = desk.HotkeyWarning;
+        message.MaxHeight = 58;
+        message.TextTrimming = TextTrimming.CharacterEllipsis;
+        if (desk.HotkeyWarning.Length > 0)
+        {
+            message.Text = L.T("Проверьте горячие клавиши");
+            message.ToolTip = desk.HotkeyWarning;
+            var warning = Secondary(desk.HotkeyWarning);
+            warning.SetResourceReference(TextBlock.ForegroundProperty, "WarningInk");
+            keys.Children.Add(warning);
+        }
         DockPanel.SetDock(save, Dock.Right);
         footer.Children.Add(save);
         var info = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
@@ -59,23 +112,37 @@ internal sealed class SettingsWindow : UtilityWindow
         footer.Children.Add(info);
         DockPanel.SetDock(footer, Dock.Bottom);
         Body.Children.Add(footer);
-        AddSections((L.T("Оформление"), appearance), (L.T("Поведение"), behavior), (L.T("Горячие клавиши"), keys));
+        AddSections((L.T("Оформление"), appearance), (L.T("Поведение"), behavior), (L.T("Поверх окон"), workspace), (L.T("Горячие клавиши"), keys));
 
         save.Click += (_, _) =>
         {
             try
             {
+                var chosenLanguage = (language.SelectedItem as ComboBoxItem)?.Tag as string ?? "system";
+                var translate = chosenLanguage != desk.Settings.Language;
                 desk.UpdateSettings(desk.Settings with
                 {
-                    Hotkey = shortcut.Text, SummonHotkey = summon.Text, ClipHotkey = clip.Text, DesktopLayer = desktop.IsChecked == true,
+                    Language = chosenLanguage, PinOverApps = pin.IsChecked == true, HideInFullScreen = fullscreen.IsChecked == true,
+                    HideForApps = ReadApps(hide.Text), KeepVisibleApps = ReadApps(show.Text),
+                    Hotkey = shortcut.Text.Trim(), SummonHotkey = summon.Text.Trim(), ClipHotkey = clip.Text.Trim(), DesktopLayer = desktop.IsChecked == true,
                     Animations = animations.IsChecked == true, NativeEditor = editor.IsChecked == true,
                     SnapNotes = snap.IsChecked == true, AutoStart = startup.IsChecked == true,
                     StartInTray = tray.IsChecked == true, ShowNotesAtStartup = notes.IsChecked == true, StackedNotes = stacks.IsChecked == true
                 });
+                if (translate || settings.Hotkey != desk.Settings.Hotkey || settings.SummonHotkey != desk.Settings.SummonHotkey ||
+                    settings.ClipHotkey != desk.Settings.ClipHotkey) Build();
                 message.Text = L.T("Параметры сохранены.");
             }
-            catch (Exception ex) { message.Text = ex.Message; }
+            catch (Exception ex) { message.Text = ex.Message; message.ToolTip = ex.Message; }
         };
+    }
+
+    private static string[] ReadApps(string text)
+    {
+        var names = WorkspacePolicy.Names(text);
+        if (names.Any(name => name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0))
+            throw new ArgumentException(L.T("Укажите имя программы без пути, например player.exe."));
+        return names;
     }
 
     private static void Group(Panel panel, string title) => panel.Children.Add(new TextBlock
@@ -102,9 +169,22 @@ internal sealed class SettingsWindow : UtilityWindow
     private FrameworkElement ThemeChoices()
     {
         var content = new StackPanel();
-        var themes = new WrapPanel { Margin = new Thickness(-4, 9, -4, 0), ItemWidth = 131 };
+        var system = new RadioButton
+        {
+            GroupName = "DeskTheme", IsChecked = desk.Settings.Theme == "system",
+            Content = L.T("Следовать теме Windows"), Style = (Style)FindResource("NavItem"),
+            Margin = new Thickness(0, 5, 0, 3), HorizontalAlignment = HorizontalAlignment.Left
+        };
+        AutomationProperties.SetAutomationId(system, "SystemTheme");
+        var themes = new WrapPanel { Margin = new Thickness(-4, 4, -4, 0), ItemWidth = 105 };
+        system.Checked += (_, _) =>
+        {
+            try { desk.SetTheme("system"); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { message.Text = ex.Message; RestoreChoice(); }
+        };
+        content.Children.Add(system);
         content.Children.Add(themes);
-        var selected = ThemePalette.Find(desk.Settings.Theme);
+        var selected = desk.Settings.Theme == "system" ? null : ThemePalette.Find(desk.Settings.Theme);
         foreach (var theme in ThemePalette.Choices)
         {
             var sample = new Grid { Height = 64, Margin = new Thickness(7, 7, 7, 0) };
@@ -133,6 +213,7 @@ internal sealed class SettingsWindow : UtilityWindow
         }
         void RestoreChoice()
         {
+            if (desk.Settings.Theme == "system") { system.IsChecked = true; return; }
             var current = Array.IndexOf(ThemePalette.Choices, ThemePalette.Find(desk.Settings.Theme));
             ((RadioButton)themes.Children[current]).IsChecked = true;
         }

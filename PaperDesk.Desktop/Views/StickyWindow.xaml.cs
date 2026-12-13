@@ -25,6 +25,7 @@ public partial class StickyWindow : Window
     private readonly PaperDragResponse dragResponse;
     private readonly PaperDrag paperDrag;
     private bool dragging, peeling, projectingPeel;
+    internal bool IsDragging => dragging;
     private static readonly Pen DragCue = Cue(Color.FromRgb(112, 89, 50), 115, 2);
     private static readonly Pen SnapCue = Cue(Color.FromRgb(38, 98, 87), 220, 2);
     private static readonly Pen DropCue = Cue(Color.FromRgb(154, 109, 41), 255, 3);
@@ -58,8 +59,9 @@ public partial class StickyWindow : Window
             FlatFace.Opacity = BentFace.IsVisible ? 0 : 1;
         };
         paperDrag = new PaperDrag(this, Paper, DragHandle, PeelHandle,
-            (whole, grip) => DragStarted(whole, grip), DragMoved, DragFinished);
+            (whole, grip) => DragStarted(whole, grip), DragMoved, FinishPointerDrag);
         if (cardPreview) return; // A manager drag only displays the sheet. It never saves placement or joins the desktop layer.
+        ConfigureInteraction();
         positionTimer.Tick += (_, _) => { positionTimer.Stop(); SavePosition(); };
         LocationChanged += (_, _) => SchedulePosition(); SizeChanged += (_, _) => { ApplyLayout(); SchedulePosition(); };
         Loaded += (_, _) => { EnsureOnScreen(); ApplyLayer(); };
@@ -81,6 +83,7 @@ public partial class StickyWindow : Window
             if (!IsVisible)
             {
                 CloseTools();
+                HideReturnTab();
                 layerTimer.Stop();
                 StopMotion();
             }
@@ -106,10 +109,14 @@ public partial class StickyWindow : Window
                 e.Handled = true;
                 return;
             }
-            if (BodyBox.IsEditing && e.Key == Key.F && Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift))
+            if (e.Key == Key.T && Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift))
+            { SetInteraction(SheetInteraction.Trace); e.Handled = true; return; }
+            if (Interaction != SheetInteraction.Edit && e.Key == Key.Escape)
+            { SetInteraction(SheetInteraction.Edit); e.Handled = true; return; }
+            if (Interaction == SheetInteraction.Edit && BodyBox.IsEditing && e.Key == Key.F && Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift))
             { BodyBox.OpenFormatMenu(); e.Handled = true; return; }
             if (e.Key == Key.N && Keyboard.Modifiers == ModifierKeys.Control) { desk.NewNote(); e.Handled = true; }
-            else if (e.Key == Key.V && Keyboard.Modifiers == ModifierKeys.Control) e.Handled = Pictures.Paste();
+            else if (Interaction == SheetInteraction.Edit && e.Key == Key.V && Keyboard.Modifiers == ModifierKeys.Control) e.Handled = Pictures.Paste();
             else if (StackId.HasValue && Keyboard.Modifiers == ModifierKeys.Control && e.Key is Key.PageDown or Key.PageUp)
             { desk.MoveStack(NoteId, e.Key == Key.PageDown ? 1 : -1); e.Handled = true; }
         };
@@ -117,6 +124,7 @@ public partial class StickyWindow : Window
     private void ApplyStyle(Placement p)
     {
         Paper.ApplyAppearance(p);
+        ApplyInteractionStyle(p);
         StackBack1.CornerRadius = StackBack2.CornerRadius = new CornerRadius(p.Corners switch { "square" => 0, "round" => 12, _ => 6 });
         if (shadowStyle != p.Shadow)
         {
@@ -151,7 +159,7 @@ public partial class StickyWindow : Window
         if (TitleBox.Text != title) TitleBox.Text = title;
         if (BodyBox.Text != body) { var caret = BodyBox.CaretIndex; BodyBox.Text = body; BodyBox.CaretIndex = Math.Min(caret, BodyBox.Text.Length); }
         UpdateCaptionClip();
-        var editable = row.Note is { ArchivedAt: null, DeletedAt: null };
+        var editable = Interaction == SheetInteraction.Edit && row.Note is { ArchivedAt: null, DeletedAt: null };
         Pictures.Bind(desk.Store, ClipFace.Source == null ? id : null, editable && ClipFace.Source == null);
         if (ClipFace.Source != null) BodyBox.UseNativeForCurrentNote();
         if (changedSheet)
@@ -276,7 +284,7 @@ public partial class StickyWindow : Window
 
     public void FocusEditor() => Dispatcher.BeginInvoke(() =>
     {
-        if (!IsVisible || IsCrumpling) return;
+        if (!IsVisible || IsCrumpling || Interaction != SheetInteraction.Edit) return;
         if (ClipPreviewButton.Visibility == Visibility.Visible) ClipFlipButton.Focus();
         else BodyBox.FocusForInput();
     });
@@ -343,12 +351,14 @@ public partial class StickyWindow : Window
     {
         if (!IsLoaded) return;
         var placement = desk.Store.GetPlacement(NoteId);
-        var useDesktopLayer = desk.Settings.DesktopLayer && !placement.Topmost && !IsRaised;
+        var floating = IsRaised || placement.Topmost || Interaction != SheetInteraction.Edit;
+        var useDesktopLayer = desk.Settings.DesktopLayer && !floating && !dragging;
         var attached = DesktopLayer.Attach(this, useDesktopLayer);
-        Topmost = (dragging && !useDesktopLayer) || IsRaised || (placement.Topmost && !DesktopLayer.FullScreenOtherApp());
+        Topmost = dragging || floating;
+        if (Interaction == SheetInteraction.Trace && IsVisible) ShowReturnTab();
         DragHandle.ToolTip = !attached ? L.T("Слой рабочего стола недоступен") :
             StackId.HasValue ? L.T("Переместить стопку") : L.T("Переместить листик");
-        if (IsVisible && (useDesktopLayer || placement.Topmost || IsRaised)) layerTimer.Start();
+        if (IsVisible && (useDesktopLayer || IsRaised)) layerTimer.Start();
         else layerTimer.Stop();
     }
 
@@ -364,8 +374,12 @@ public partial class StickyWindow : Window
     {
         var compact=StickyLayout.IsCompact(Width,Height);
         // Trash remains in the menu when a narrow clip also needs stack and flip controls.
-        TrashButton.Visibility = Width < 255 && ClipFlipButton.Visibility == Visibility.Visible
-            ? Visibility.Collapsed : Visibility.Visible;
+        var headerWidth = Width - (compact ? 36 : 64);
+        var buttonWidth = compact ? 25 : 30;
+        var buttons = 5 + (MinimizeButton.Visibility == Visibility.Visible ? 1 : 0)
+            + (ClipFlipButton.Visibility == Visibility.Visible ? 1 : 0);
+        TrashButton.Visibility = headerWidth < 26 + buttonWidth * (buttons + 1) ? Visibility.Collapsed : Visibility.Visible;
+        AppearanceButton.Visibility = headerWidth < 26 + buttonWidth * buttons ? Visibility.Collapsed : Visibility.Visible;
         StickyLayout.Apply(SheetContent,compact);
         SheetFrame.Margin = StickyLayout.FaceMargin(Width, Height);
         StackBack1.Margin=compact?new Thickness(13,15,5,10):new Thickness(21,26,9,12);
@@ -455,7 +469,8 @@ public partial class StickyWindow : Window
         CloseTools();
         BodyBox.EndEdit();
         Flush();
-        if (!desk.Settings.DesktopLayer) Topmost = true;
+        if (desk.Settings.DesktopLayer) DesktopLayer.Attach(this, false);
+        Topmost = true;
         dragCue = DragCue;
         UpdateOutline();
         desk.BeginSheetDrag(this, peeling);

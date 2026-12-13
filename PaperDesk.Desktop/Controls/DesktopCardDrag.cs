@@ -98,7 +98,7 @@ internal sealed class DesktopCardDrag
         if (preview == null || card == null) return; // Showing a window may reenter a cancellation handler.
         MovePreview(preview, point, grip);
         Highlight(desk.FindCardDropTarget(card.Id, point));
-        var allowed = dropTarget != null || DesktopLayer.IsDesktopAt(point);
+        var allowed = dropTarget != null || WorkspacePolicy.SurfaceAt(point) != DropSurface.None;
         if (allowed != canDrop) { canDrop = allowed; Mouse.UpdateCursor(); }
         e.Handled = true;
     }
@@ -139,8 +139,8 @@ internal sealed class DesktopCardDrag
         {
             if (note == null || selecting() || !ReferenceEquals(store, desk.Store) || !Native.GetCursorPos(out var point)) return;
             if (desk.FindCardDropTarget(note.Id, point) is { } target) desk.StackCard(note.Id, target, preview);
-            else if (DesktopLayer.IsDesktopAt(point))
-                desk.PlaceOnDesktop(note.Id, new Point(point.X, point.Y), transform, grip);
+            else if (WorkspacePolicy.SurfaceAt(point) is var surface && surface != DropSurface.None)
+                desk.PlaceOnDesktop(note.Id, new Point(point.X, point.Y), transform, grip, surface);
         }
         finally { Cancel(); }
     }

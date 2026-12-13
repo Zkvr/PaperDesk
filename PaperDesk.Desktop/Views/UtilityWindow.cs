@@ -7,6 +7,16 @@ namespace PaperDesk.Desktop.Views;
 
 internal class UtilityWindow : Window
 {
+    private readonly TextBlock heading;
+    private readonly Button close;
+    private SizeChangedEventHandler? navigationHandler;
+    protected void RefreshHeading(string title)
+    {
+        Title = heading.Text = title;
+        close.ToolTip = L.T("Закрыть");
+        AutomationProperties.SetName(close, L.T("Закрыть"));
+    }
+
     protected UtilityWindow(string title, Window? owner, double width, double height)
     {
         Title = title;
@@ -29,13 +39,13 @@ internal class UtilityWindow : Window
 
         var layout = new DockPanel();
         var titleBar = new DockPanel { Background = Brushes.Transparent, LastChildFill = true, Margin = new Thickness(14, 7, 7, 4) };
-        var close = new Button { Content = "\uE8BB", Style = (Style)FindResource("WindowButton") };
+        close = new Button { Content = "\uE8BB", Style = (Style)FindResource("WindowButton") };
         AutomationProperties.SetName(close, L.T("Закрыть"));
         close.ToolTip = L.T("Закрыть");
         close.Click += (_, _) => Close();
         DockPanel.SetDock(close, Dock.Right);
         titleBar.Children.Add(close);
-        var heading = new TextBlock { Text = title, VerticalAlignment = VerticalAlignment.Center, FontSize = 15, FontWeight = FontWeights.SemiBold, Margin = new Thickness(9, 0, 0, 0) };
+        heading = new TextBlock { Text = title, VerticalAlignment = VerticalAlignment.Center, FontSize = 15, FontWeight = FontWeights.SemiBold, Margin = new Thickness(9, 0, 0, 0) };
         heading.SetResourceReference(TextBlock.ForegroundProperty, "Ink");
         titleBar.Children.Add(new Image
         {
@@ -51,14 +61,14 @@ internal class UtilityWindow : Window
         var frame = new Border { BorderThickness = new Thickness(1), Child = layout };
         frame.SetResourceReference(Border.BorderBrushProperty, "Edge");
         Content = frame;
-        PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) { e.Handled = true; Close(); } };
+        PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape && Keyboard.FocusedElement is not ComboBox { IsDropDownOpen: true }) { e.Handled = true; Close(); } };
     }
 
     protected DockPanel Body { get; }
 
     protected void AddSections(params (string Label, Panel Page)[] pages)
     {
-        var rail = new StackPanel();
+        var rail = new WrapPanel();
         var scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = pages[0].Page };
         var surface = new Border { CornerRadius = new CornerRadius(16), BorderThickness = new Thickness(1), Padding = new Thickness(18, 16, 12, 16), Child = scroll };
         surface.SetResourceReference(Border.BackgroundProperty, "DeskPanel");
@@ -79,17 +89,20 @@ internal class UtilityWindow : Window
             rail.Children.Add(tab);
         }
         AdaptNavigation(Width);
-        SizeChanged += (_, e) => { if (e.WidthChanged) AdaptNavigation(e.NewSize.Width); };
+        if (navigationHandler != null) SizeChanged -= navigationHandler;
+        navigationHandler = (_, e) => { if (e.WidthChanged) AdaptNavigation(e.NewSize.Width); };
+        SizeChanged += navigationHandler;
 
         void AdaptNavigation(double width)
         {
-            var compact = width < 615;
+            var compact = width < 660;
             DockPanel.SetDock(rail, compact ? Dock.Top : Dock.Left);
-            rail.Orientation = compact ? Orientation.Horizontal : Orientation.Vertical;
-            rail.Width = compact ? double.NaN : 162;
+            rail.Orientation = Orientation.Horizontal;
+            rail.Width = compact ? double.NaN : 172;
             rail.Margin = compact ? new Thickness(0, 0, 0, 7) : new Thickness(0, 1, 14, 0);
             foreach (RadioButton tab in rail.Children)
             {
+                tab.Width = compact ? double.NaN : 171;
                 tab.FontSize = compact ? 12 : 14;
                 tab.Padding = compact ? new Thickness(10, 7, 10, 7) : new Thickness(12, 10, 12, 10);
             }

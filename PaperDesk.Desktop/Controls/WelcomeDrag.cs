@@ -103,7 +103,7 @@ internal sealed class WelcomeDrag
         DesktopCardDrag.MovePreview(preview, cursor, grip);
         motion?.Follow((next - previous) * 35, Math.Min(1, delta.Length / 105));
         previous = next;
-        owner.Cursor = OverBoard(cursor) || DesktopLayer.IsDesktopAt(cursor) ? Cursors.SizeAll : Cursors.No;
+        owner.Cursor = OverBoard(cursor) || WorkspacePolicy.SurfaceAt(cursor) != DropSurface.None ? Cursors.SizeAll : Cursors.No;
     }
 
     private bool OverBoard(Native.CursorPoint cursor)
@@ -116,12 +116,13 @@ internal sealed class WelcomeDrag
     {
         if (press == null) return;
         var point = new Point(cursor.X, cursor.Y);
-        var onDesk = preview != null && DesktopLayer.IsDesktopAt(cursor);
+        var surface = preview != null ? WorkspacePolicy.SurfaceAt(cursor) : DropSurface.None;
+        var onDesk = surface != DropSurface.None;
         var accepted = onDesk || OverBoard(cursor) && (preview != null || new Rect(sheet.RenderSize).Contains(sheet.PointFromScreen(point)));
         var transform = PresentationSource.FromVisual(preview ?? owner)?.CompositionTarget?.TransformFromDevice ?? Matrix.Identity;
         Cancel();
         if (!accepted || !sheet.IsVisible || CreateExample() is not Guid id) return;
-        if (!onDesk || !desk.PlaceOnDesktop(id, point, transform, grip)) open(id);
+        if (!onDesk || !desk.PlaceOnDesktop(id, point, transform, grip, surface)) open(id);
     }
 
     internal Guid? CreateExample()

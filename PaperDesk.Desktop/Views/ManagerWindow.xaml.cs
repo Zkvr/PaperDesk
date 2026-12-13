@@ -304,13 +304,25 @@ public partial class ManagerWindow : Window
         cardDrag.Cancel();
         SetSelecting(false);
         vm.Filter = filter;
-        FilterTitle.Text = filter switch
+        RefreshSectionTitle();
+        UpdateGrouping();
+    }
+
+    internal void RefreshLanguage()
+    {
+        RefreshSectionTitle();
+        ShowUpdate(availableUpdate);
+        EditBody.QueueWebSync();
+    }
+
+    private void RefreshSectionTitle()
+    {
+        FilterTitle.Text = vm.Filter switch
         {
             "visible" => L.T("На столе"), "hidden" => L.T("Не на столе"), "favorite" => L.T("Избранное"),
             "archive" => L.T("Архив"), "trash" => L.T("Корзина"), "conflict" => L.T("Конфликты"),
             _ => L.T("Все заметки")
         };
-        UpdateGrouping();
     }
     private void CollapsePreviewClick(object sender, RoutedEventArgs e)
     {

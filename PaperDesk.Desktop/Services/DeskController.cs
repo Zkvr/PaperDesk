@@ -83,11 +83,18 @@ public sealed partial class DeskController : IDisposable
         var newProfile = !File.Exists(settingsPath) && !Directory.Exists(Path.Combine(root, "profiles"));
         var saved = File.Exists(settingsPath) ? File.ReadAllText(settingsPath) : null;
         // Keep the historical default for profiles that predate a saved theme.
-        Settings = newProfile ? new Settings { Theme = "notebook" }
+        Settings = newProfile ? new Settings { Theme = "system" }
             : saved is null ? new Settings() : Json.Read<Settings>(saved);
         var (profile, owner) = OfflineProfile.Resolve(root, saved, Settings.LocalProfile);
-        Settings = Settings with { LocalProfile = owner == Guid.Empty ? null : profile };
+        Settings = Settings with
+        {
+            LocalProfile = owner == Guid.Empty ? null : profile,
+            Language = Settings.Language is "en" or "ru" ? Settings.Language : "system",
+            HideForApps = Settings.HideForApps ?? [], KeepVisibleApps = Settings.KeepVisibleApps ?? []
+        };
         UseNativeEditor = Settings.NativeEditor;
+        TExtension.Apply(Settings.Language);
+        Status = L.T("Локальный режим");
         ThemePalette.Apply(Settings.Theme);
         OpenStore(profile, owner);
         if (newProfile)
@@ -95,43 +102,53 @@ public sealed partial class DeskController : IDisposable
             Settings = Settings with { WelcomePending = true };
             SaveSettings();
         }
+        hotkey = new HotkeyHost(NewNote);
+        summonHotkey = new HotkeyHost(SummonNotes);
         var menu = new TrayMenu();
         tray = new Forms.NotifyIcon { Text = "PaperDesk", Icon = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!) ?? System.Drawing.SystemIcons.Application, Visible = true, ContextMenuStrip = menu };
-        menu.Items.Add(L.T("Новый листик"), null, (_, _) => NewNote());
+        var newItem = menu.Items.Add(L.T("Новый листик"), null, (_, _) => NewNote());
         var clipItem = (Forms.ToolStripMenuItem)menu.Items.Add(L.T("Вырезать фрагмент…"), null, (_, _) => CaptureScreenClip());
-        menu.Items.Add(L.T("Все заметки"), null, (_, _) => ShowManager());
+        var managerItem = menu.Items.Add(L.T("Все заметки"), null, (_, _) => ShowManager());
+        var editing = (Forms.ToolStripMenuItem)menu.Items.Add(L.T("Вернуть редактирование"), null, (_, _) => ResumeEditing());
         var visibility = menu.Items.Add(L.T("Скрыть листики"), null, (_, _) => ToggleDesktopNotes());
-        menu.Items.Add(L.T("Параметры"), null, (_, _) => ShowSettings());
+        var settingsItem = menu.Items.Add(L.T("Параметры"), null, (_, _) => ShowSettings());
         menu.Items.Add(new Forms.ToolStripSeparator());
-        menu.Items.Add(L.T("Выход"), null, (_, _) => Exit());
+        var quitItem = menu.Items.Add(L.T("Выход"), null, (_, _) => Exit());
         foreach (var item in menu.Items.OfType<Forms.ToolStripMenuItem>())
             item.Padding = new Forms.Padding(8, 3, 14, 3);
         clipHotkey = new HotkeyHost(() => CaptureScreenClip(quick: true));
         menu.Opening += (_, _) =>
         {
-            menu.ApplyTheme(ThemePalette.Find(Settings.Theme));
+            menu.ApplyTheme(ThemePalette.Current);
+            newItem.Text = L.T("Новый листик");
+            clipItem.Text = L.T("Вырезать фрагмент…");
+            managerItem.Text = L.T("Все заметки");
+            editing.Text = L.T("Вернуть редактирование");
+            settingsItem.Text = L.T("Параметры");
+            quitItem.Text = L.T("Выход");
+            editing.Visible = stickies.Values.Any(w => w.Interaction != SheetInteraction.Edit);
+            editing.ShortcutKeyDisplayString = summonHotkey.Shortcut ?? "";
             visibility.Text = L.T(notesSuppressed || (minimizedStacks.Count > 0 && !stickies.Values.Any(w => w.IsVisible))
                 ? "Вернуть листики" : "Скрыть листики");
             visibility.Enabled = notesSuppressed || stickies.Count > 0;
             clipItem.ShortcutKeyDisplayString = clipHotkey.Shortcut ?? "";
         };
         tray.DoubleClick += (_, _) => ShowManager();
-        hotkey = new HotkeyHost(NewNote);
-        summonHotkey = new HotkeyHost(SummonNotes);
-        RegisterAtStartup(hotkey, Settings.Hotkey, L.T("Новый листик"));
-        RegisterAtStartup(summonHotkey, Settings.SummonHotkey, L.T("Вызвать заметки"));
-        RegisterAtStartup(clipHotkey, Settings.ClipHotkey, L.T("Вырезать фрагмент"));
+        RegisterShortcuts();
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged += DisplayChanged;
         Microsoft.Win32.SystemEvents.PowerModeChanged += PowerModeChanged;
         SystemParameters.StaticPropertyChanged += SystemParametersChanged;
+        WindowsTheme.Listen(WindowsColorsChanged, true);
     }
     private void RegisterAtStartup(HotkeyHost host, string shortcut, string action)
     {
+        if (string.IsNullOrWhiteSpace(shortcut)) { host.Clear(); return; }
         try { host.Register(shortcut); }
         catch (Exception ex) { HotkeyWarning += $"{action} — {ex.Message}\n"; }
     }
     public void Start()
     {
+        StartWorkspace();
         backupTimer.Start();
         notesSuppressed = !Settings.ShowNotesAtStartup;
         ReconcileWindows();
@@ -189,46 +206,79 @@ public sealed partial class DeskController : IDisposable
     }
     public void UpdateSettings(Settings value)
     {
-        var previous = hotkey.Shortcut;
-        var previousSummon = summonHotkey.Shortcut;
-        hotkey.Register(value.Hotkey);
+        var previous = Settings;
+        var keysChanged = value.Hotkey != previous.Hotkey || value.SummonHotkey != previous.SummonHotkey ||
+            value.ClipHotkey != previous.ClipHotkey;
+        if (value.KeepVisibleApps.Intersect(value.HideForApps, StringComparer.OrdinalIgnoreCase).Any())
+            throw new ArgumentException(L.T("Оставьте каждое приложение только в одном списке."));
+        var before = (hotkey.Shortcut, summonHotkey.Shortcut, clipHotkey.Shortcut);
         try
         {
-            summonHotkey.Register(value.SummonHotkey);
-            clipHotkey.Register(value.ClipHotkey);
+            if (keysChanged && !suspendedShortcuts)
+            {
+                hotkey.Clear(); summonHotkey.Clear(); clipHotkey.Clear();
+                RestoreShortcut(hotkey, value.Hotkey);
+                RestoreShortcut(summonHotkey, value.SummonHotkey);
+                RestoreShortcut(clipHotkey, value.ClipHotkey);
+            }
+            SaveSettings(value);
+            if (value.AutoStart != previous.AutoStart)
+            {
+                try { SetStartup(value.AutoStart); }
+                catch { SaveSettings(previous); throw; }
+            }
         }
         catch
         {
-            RestoreShortcut(summonHotkey, previousSummon);
-            RestoreShortcut(hotkey, previous);
+            if (keysChanged && !suspendedShortcuts)
+            {
+                hotkey.Clear(); summonHotkey.Clear(); clipHotkey.Clear();
+                RegisterAtStartup(hotkey, before.Item1 ?? "", L.T("Новый листик"));
+                RegisterAtStartup(summonHotkey, before.Item2 ?? "", L.T("Вызвать заметки"));
+                RegisterAtStartup(clipHotkey, before.Item3 ?? "", L.T("Вырезать фрагмент"));
+            }
             throw;
         }
-        HotkeyWarning = "";
-        if (Settings.StackedNotes != value.StackedNotes) { FlushWindows(); CloseStickies(); minimizedStacks.Clear(); }
-        Settings = value; SaveSettings();
+        if (keysChanged) HotkeyWarning = "";
+        if (previous.StackedNotes != value.StackedNotes) { FlushWindows(); CloseStickies(); minimizedStacks.Clear(); }
+        Settings = value;
+        if (value.Theme != previous.Theme) ThemePalette.Apply(value.Theme);
+        if (previous.Language != value.Language)
+        {
+            TExtension.Apply(value.Language);
+            if (!suspendedShortcuts && HotkeyWarning.Length > 0) RegisterShortcuts();
+            Status = L.T("Локальный режим • сохранено на диске");
+            manager?.RefreshLanguage();
+            foreach (var sheet in stickies.Values.ToArray()) sheet.RefreshLanguage();
+        }
         ApplyMotionPreference();
-        using var run = Microsoft.Win32.Registry.CurrentUser.CreateSubKey("Software\\Microsoft\\Windows\\CurrentVersion\\Run");
-        if (value.AutoStart) run.SetValue("PaperDesk", "\"" + Environment.ProcessPath + "\" --startup --data \"" + DataRoot + "\""); 
-        else if (run.GetValue("PaperDesk") is string command && command.StartsWith("\"" + Environment.ProcessPath + "\" ", StringComparison.OrdinalIgnoreCase))
-            run.DeleteValue("PaperDesk", false);
-        foreach (var w in stickies.Values) w.ApplyLayer();
+        CheckWorkspace();
+        foreach (var w in stickies.Values.ToArray()) w.ApplyLayer();
         ReconcileWindows();
         Changed?.Invoke();
+    }
+
+    private void SetStartup(bool enabled)
+    {
+        using var run = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run");
+        if (enabled) run.SetValue("PaperDesk", $"\"{Environment.ProcessPath}\" --startup --data \"{DataRoot}\"");
+        else if (run.GetValue("PaperDesk") is string command && command.StartsWith($"\"{Environment.ProcessPath}\" ", StringComparison.OrdinalIgnoreCase))
+            run.DeleteValue("PaperDesk", false);
     }
     private static void RestoreShortcut(HotkeyHost host, string? previous)
     {
         if (host.Shortcut == previous) return;
-        if (previous == null) host.Clear();
+        if (string.IsNullOrWhiteSpace(previous)) host.Clear();
         else host.Register(previous);
     }
     internal void SetTheme(string id)
     {
-        var theme = ThemePalette.Find(id);
-        if (theme.Id == Settings.Theme) return;
-        var updated = Settings with { Theme = theme.Id };
+        var selection = id == "system" ? "system" : ThemePalette.Find(id).Id;
+        if (selection == Settings.Theme) return;
+        var updated = Settings with { Theme = selection };
         SaveSettings(updated);
         Settings = updated;
-        ThemePalette.Apply(theme.Id);
+        ThemePalette.Apply(selection);
     }
 
     private void SaveSettings(Settings? value = null) { var p = Path.Combine(DataRoot, "settings.json"); File.WriteAllText(p + ".tmp", Json.Write(value ?? Settings)); File.Move(p + ".tmp", p, true); }
@@ -281,10 +331,10 @@ public sealed partial class DeskController : IDisposable
             SelectTop(stackId, id);
         }
         ReconcileWindows();
-        if (stickies.TryGetValue(id, out var window)) { window.Activate(); window.FocusEditor(); }
+        if (stickies.TryGetValue(id, out var window)) { window.SetInteraction(SheetInteraction.Edit); if (window.IsVisible) { window.Activate(); window.FocusEditor(); } }
     }
 
-    internal bool PlaceOnDesktop(Guid id, Point screenPoint, Matrix fromDevice, Point? grip = null)
+    internal bool PlaceOnDesktop(Guid id, Point screenPoint, Matrix fromDevice, Point? grip = null, DropSurface surface = DropSurface.Desktop)
     {
         if (draggedSheet != null || Store.Find(id)?.Note is not { ArchivedAt: null, DeletedAt: null }) return false;
         if (stickies.TryGetValue(id, out var previous))
@@ -296,11 +346,25 @@ public sealed partial class DeskController : IDisposable
         var p = Store.GetPlacement(id);
         var size = new Size(Math.Clamp(p.Width, StickyLayout.MinWidth, 1600), Math.Clamp(p.Height, StickyLayout.MinHeight, 1400));
         var bounds = StickyLayout.DesktopDropBounds(screenPoint, fromDevice, size, grip);
-        Store.SavePlacement(p with { Visible = true, StackId = null, X = bounds.Left, Y = bounds.Top, Width = size.Width, Height = size.Height });
+        if (surface == DropSurface.None) return false;
+        var pin = surface == DropSurface.Application && Settings.PinOverApps;
+        try
+        {
+            Store.SavePlacement(p with { Visible = true, StackId = null, Topmost = p.Topmost || pin,
+                X = bounds.Left, Y = bounds.Top, Width = size.Width, Height = size.Height });
+        }
+        catch (Exception error) when (error is Microsoft.Data.Sqlite.SqliteException or IOException or UnauthorizedAccessException)
+        {
+            ReportPositionError(error);
+            return false;
+        }
         notesSuppressed = false;
         ReconcileWindows(animateOpening: false);
         if (stickies.TryGetValue(id, out var window))
         {
+            window.SetInteraction(SheetInteraction.Edit);
+            window.ApplyLayer();
+            if (surface == DropSurface.Application && !pin) window.RaiseForWork();
             var toDevice = fromDevice;
             toDevice.Invert();
             var pixel = toDevice.Transform(bounds.TopLeft);
@@ -736,7 +800,9 @@ public sealed partial class DeskController : IDisposable
         Changed?.Invoke();
         if (stickies.Count == 0) { ShowManager(); return; }
 
-        var active = stickies.Values.FirstOrDefault(window => window.IsActive) ?? stickies.Values.First();
+        ResumeEditing();
+        var active = stickies.Values.FirstOrDefault(window => window.IsActive) ?? stickies.Values.FirstOrDefault(window => window.IsVisible);
+        if (active == null) return;
         foreach (var window in stickies.Values) window.RaiseForWork();
         active.Activate();
         active.FocusEditor();
@@ -962,7 +1028,7 @@ public sealed partial class DeskController : IDisposable
                 else { top.CloseFromController(); top = null; }
             }
             top ??= CreateSticky(active.Id, animateOpening);
-            if (!minimizedStacks.Contains(group) && !top.IsVisible) top.Show();
+            if (!minimizedStacks.Contains(group) && !top.IsVisible) ShowInWorkspace(top);
             top.RefreshContent(notes);
             if (sheetLanding is { } landing && top == landing.Target)
                 top.SettleOnStack(landing.Previous, landing.From, landing.Pose, notes);
@@ -977,7 +1043,7 @@ public sealed partial class DeskController : IDisposable
                     window.RaiseForWork();
                     window.SettleClip(direction);
                 }
-                window.Show();
+                ShowInWorkspace(window);
             }
             else if (!window.IsCrumpling) window.RefreshContent();
         }
@@ -991,12 +1057,21 @@ public sealed partial class DeskController : IDisposable
     private void RegisterSticky(StickyWindow window)
     {
         stickies.Add(window.NoteId, window);
-        window.Closed += (_, _) => stickies.Remove(window.NoteId);
+        window.Closed += (_, _) => { pausedWindows.Remove(window); stickies.Remove(window.NoteId); };
     }
     private void DisplayChanged(object? sender, EventArgs e) => RestoreVisibleWindows();
     private void PowerModeChanged(object sender, Microsoft.Win32.PowerModeChangedEventArgs e)
     {
         if (e.Mode == Microsoft.Win32.PowerModes.Resume) RestoreVisibleWindows();
+    }
+
+    private void WindowsColorsChanged(Windows.UI.ViewManagement.UISettings sender, object args)
+    {
+        refresh.Dispatcher.BeginInvoke(() =>
+        {
+            if (!disposed && Settings.Theme == "system" && ThemePalette.Current != ThemePalette.Find("system"))
+                ThemePalette.Apply("system");
+        });
     }
 
     private void SystemParametersChanged(object? sender, PropertyChangedEventArgs e)
@@ -1026,10 +1101,11 @@ public sealed partial class DeskController : IDisposable
     }
     public void Dispose()
     {
-        if (disposed) return; disposed = true; refresh.Stop(); backupTimer.Stop(); FlushWindows(); CloseStickies(); tray.Visible = false; tray.ContextMenuStrip?.Dispose(); tray.Dispose(); hotkey.Dispose(); summonHotkey.Dispose(); clipHotkey.Dispose();
+        if (disposed) return; disposed = true; workspaceTimer.Stop(); refresh.Stop(); backupTimer.Stop(); FlushWindows(); CloseStickies(); tray.Visible = false; tray.ContextMenuStrip?.Dispose(); tray.Dispose(); hotkey.Dispose(); summonHotkey.Dispose(); clipHotkey.Dispose();
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= DisplayChanged;
         Microsoft.Win32.SystemEvents.PowerModeChanged -= PowerModeChanged;
         SystemParameters.StaticPropertyChanged -= SystemParametersChanged;
+        WindowsTheme.Listen(WindowsColorsChanged, false);
         Store.Dispose();
     }
 }

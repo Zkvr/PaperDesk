@@ -91,7 +91,7 @@ internal sealed class PaperTextLines(Typeface typeface, double fontSize, double 
         public override TextDecorationCollection? TextDecorations => null;
         public override Brush ForegroundBrush => ink;
         public override Brush? BackgroundBrush => null;
-        public override CultureInfo CultureInfo => CultureInfo.CurrentUICulture;
+        public override CultureInfo CultureInfo => L.DisplayCulture;
         public override TextEffectCollection? TextEffects => null;
     }
 }

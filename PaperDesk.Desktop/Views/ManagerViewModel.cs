@@ -85,6 +85,7 @@ public sealed class ManagerViewModel : INotifyPropertyChanged
 
     private NoteStore? source;
     private long loadedRevision;
+    private bool russian = L.IsRussian;
     private Dictionary<Guid, CachedCard> cached = [];
     private HashSet<Guid> stackIds = [];
 
@@ -92,6 +93,12 @@ public sealed class ManagerViewModel : INotifyPropertyChanged
     {
         var store = desk.Store;
         // Read before loading so a concurrent commit cannot mark an older snapshot as current.
+        if (russian != L.IsRussian)
+        {
+            cached.Clear();
+            source = null;
+            russian = L.IsRussian;
+        }
         var revision = desk.LibraryRevision;
         if (filterOnly && source == store && loadedRevision == revision)
         {
@@ -198,7 +205,7 @@ public sealed class ManagerViewModel : INotifyPropertyChanged
         var preview = Preview(row, previous, picture != null);
         var title = string.IsNullOrWhiteSpace(n.Title) ? L.T(n.IsClip ? "Вырезка" : "Без названия") : n.Title;
         return new NoteCard(n.Id, title, preview,
-            n.UpdatedAt.ToLocalTime().ToString("dd MMM, HH:mm"), PaperPalette.Normalize(p.Color),
+            n.UpdatedAt.ToLocalTime().ToString("dd MMM, HH:mm", L.DisplayCulture), PaperPalette.Normalize(p.Color),
             row.Conflict != null ? L.T("⚠ Конфликт") : rejected ? L.T("⚠ Правка отклонена") : "",
             row.Conflict != null, p.Favorite, onDesktop, stackName, p.Texture, p.Corners)
         {

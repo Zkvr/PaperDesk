@@ -44,6 +44,7 @@ public record Placement
     public string Corners { get; init; } = "folded";
     public string Shadow { get; init; } = "soft";
     public double Opacity { get; init; } = 1;
+    public double TracingOpacity { get; init; } = .55;
 }
 
 public record DesktopStack(Guid Id, string Name, double X, double Y, double Width, double Height, Guid ActiveNoteId = default)

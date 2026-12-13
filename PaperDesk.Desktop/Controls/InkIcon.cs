@@ -40,6 +40,8 @@ public sealed class InkIcon : FrameworkElement
         ["Type"] = "M4,8 V5 H20 V8 M12,6 V19 M8,19 H16",
         ["Edit"] = "M 15.5,4.5 L19.5,8.5 M 4,16 L16.5,3.5 Q18,2 20,4 Q22,6 20.5,7.5 L8,20 L3,21 Z",
         ["Extract"] = "M4,10 V18 Q4,20 6,20 H16 Q18,20 18,18 V14 M10,14 L20,4 M12.5,4 H20 V11.5",
+        ["Trace"] = "M 3 12V5Q3 3 5 3H12 M8 18H5Q3 18 3 16 M12 3H16Q18 3 18 5V8 M9 9H21V21H9Z M12 17L17 12 M15 19L19 15",
+        ["Eye"] = "M2 12Q12 -3 22 12Q12 27 2 12Z M15.2 12A3.2 3.2 0 1 1 8.8 12A3.2 3.2 0 1 1 15.2 12",
         ["Grip"] = "M8 5V5.2M16 5V5.2M8 12V12.2M16 12V12.2M8 19V19.2M16 19V19.2"
     }.ToDictionary(pair => pair.Key, pair =>
     {

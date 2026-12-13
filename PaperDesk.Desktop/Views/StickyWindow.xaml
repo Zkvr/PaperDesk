@@ -12,7 +12,8 @@
       <Grid.RowDefinitions><RowDefinition Height="32"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
       <Grid x:Name="DragHandle" Background="Transparent">
         <paper:InkIcon Kind="Grip" Width="19" Height="19" HorizontalAlignment="Left" VerticalAlignment="Center" Foreground="{StaticResource PaperInk}" Opacity=".63" Cursor="SizeAll"/>
-        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+        <StackPanel x:Name="SheetActions" Orientation="Horizontal" HorizontalAlignment="Right">
+          <Button x:Name="ModeButton" Style="{StaticResource PaperButton}" Click="ModeClick" ToolTip="{paper:T Text='Режим листика и калька'}" AutomationProperties.Name="{paper:T Text='Режим листика и калька'}"><paper:InkIcon x:Name="ModeIcon" Kind="Trace" Width="17" Height="17"/></Button>
           <Button x:Name="ClipFlipButton" Style="{StaticResource PaperButton}" Visibility="Collapsed" Click="FlipClipClick"><paper:InkIcon Kind="Flip" Width="17" Height="17"/></Button>
           <Button x:Name="PinButton" Style="{StaticResource PaperButton}" Click="PinClick" ToolTip="{paper:T Text='Закрепить поверх окон'}" AutomationProperties.Name="{paper:T Text='Закрепить поверх окон'}"><paper:InkIcon x:Name="PinGlyph" Kind="Pin" Width="17" Height="17"/></Button>
           <Button x:Name="AppearanceButton" Style="{StaticResource PaperButton}" Click="ColorClick" ToolTip="{paper:T Text='Оформление листика'}" AutomationProperties.Name="{paper:T Text='Оформление листика'}"><Ellipse x:Name="ColorDot" Width="14" Height="14" Fill="#DAB963" Stroke="{StaticResource PaperInk}" StrokeThickness="1.3"/></Button>

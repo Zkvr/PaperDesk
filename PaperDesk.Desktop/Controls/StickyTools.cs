@@ -336,7 +336,7 @@ public static class StickyTools
         return popup;
     }
 
-    private static Popup CreatePopup(DeskController desk, FrameworkElement target, FrameworkElement content, PlacementMode placement)
+    internal static Popup CreatePopup(DeskController desk, FrameworkElement target, FrameworkElement content, PlacementMode placement)
     {
         var frame = new Border
         {

@@ -12,9 +12,14 @@ public static class L
         return JsonSerializer.Deserialize<Dictionary<string, string>>(stream)!;
     });
 
-    public static string T(string russian) => CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "ru"
+    // Do not change the process's numeric/date culture or parse a user's files in another locale.
+    public static string Language { get; private set; } = "system";
+    public static void SetLanguage(string? language) => Language = language is "ru" or "en" ? language : "system";
+    public static bool IsRussian => Language == "ru" || Language == "system" && CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "ru";
+    public static CultureInfo DisplayCulture => CultureInfo.GetCultureInfo(IsRussian ? "ru-RU" : "en-US");
+    public static string T(string russian) => IsRussian
         ? russian : English.Value.GetValueOrDefault(russian, russian);
 
     public static string F(string russian, params object[] values) =>
-        string.Format(CultureInfo.CurrentCulture, T(russian), values);
+        string.Format(DisplayCulture, T(russian), values);
 }

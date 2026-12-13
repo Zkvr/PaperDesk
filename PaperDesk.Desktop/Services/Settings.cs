@@ -5,9 +5,14 @@ public record Settings
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? LocalProfile { get; init; }
     public bool DesktopLayer { get; init; }
+    public bool HideInFullScreen { get; init; } = true;
+    public string[] HideForApps { get; init; } = [];
+    public string[] KeepVisibleApps { get; init; } = [];
+    public bool PinOverApps { get; init; } = true;
     public bool Animations { get; init; } = true;
     public bool NativeEditor { get; init; }
     public bool SnapNotes { get; init; }
+    public string Language { get; init; } = "system";
     public string Theme { get; init; } = "graphite";
     public string Hotkey { get; init; } = "Ctrl+Alt+N";
     public string SummonHotkey { get; init; } = "Ctrl+Alt+Space";

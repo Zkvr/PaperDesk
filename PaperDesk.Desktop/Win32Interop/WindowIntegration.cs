@@ -140,20 +140,32 @@ public static class DesktopLayer
             return worker;
         }
     }
-    public static bool FullScreenOtherApp()
-    {
-        var h = Native.GetForegroundWindow(); if (h == 0) return false;
-        Native.GetWindowThreadProcessId(h, out var process); if (process == Environment.ProcessId) return false;
-        var className = new System.Text.StringBuilder(256); Native.GetClassName(h, className, 256);
-        if (className.ToString() is "Progman" or "WorkerW") return false;
-        if (!Native.GetWindowRect(h, out var r)) return false;
-        var screen = System.Windows.Forms.Screen.FromHandle(h).Bounds;
-        return r.Left <= screen.Left && r.Top <= screen.Top && r.Right >= screen.Right && r.Bottom >= screen.Bottom;
-    }
 }
 
 internal static class Native
 {
+    private const int ExStyle = -20, Transparent = 0x20, NoActivate = 0x08000000;
+    internal static bool SetClickThrough(nint handle, bool enabled)
+    {
+        if (handle == 0) return false;
+        var style = GetWindowLong(handle, ExStyle);
+        var next = enabled ? style | Transparent | NoActivate : style & ~(Transparent | NoActivate);
+        if (style != next) SetWindowLong(handle, ExStyle, next);
+        return (GetWindowLong(handle, ExStyle) & (Transparent | NoActivate)) == (next & (Transparent | NoActivate));
+    }
+
+    // Only during the release of a captured drag. The actual pointer event belongs to this window.
+    internal static DropSurface SurfaceBehind(nint handle, CursorPoint at)
+    {
+        var before = GetWindowLong(handle, ExStyle);
+        try
+        {
+            SetWindowLong(handle, ExStyle, before | Transparent);
+            return WorkspacePolicy.SurfaceAt(at);
+        }
+        finally { SetWindowLong(handle, ExStyle, before); }
+    }
+
     [DllImport("user32.dll")] internal static extern bool RegisterHotKey(nint h, int id, uint modifiers, uint key);
     [DllImport("user32.dll")] internal static extern bool UnregisterHotKey(nint h, int id);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] internal static extern nint FindWindow(string cls, string? title);

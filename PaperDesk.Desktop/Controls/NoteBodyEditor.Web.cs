@@ -254,7 +254,7 @@ public sealed partial class NoteBodyEditor
         type = "load", revision = document.Revision, body = document.Body, maxChangeChars = MaxChangeChars,
         images = document.Store.ImageLayouts(document.Id).Select(picture => WebPicture.From(picture.Id, picture.Layout)).ToArray(),
         editable, font = PaperType.Name(FontFamily), fontSize = FontSize, canSearch = webSearch != null,
-        russian = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "ru"
+        russian = L.IsRussian
     }, WebJson);
 
     private void SendWebCommand(string type, string? action = null)

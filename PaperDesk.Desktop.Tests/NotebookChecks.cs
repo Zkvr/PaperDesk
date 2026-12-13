@@ -59,8 +59,8 @@ static partial class UiChecks
                 Require(Native.WindowFromPoint(cursor) == new System.Windows.Interop.WindowInteropHelper(blocker).Handle,
                     "The test window should cover the drop destination.");
                 manager.SampleDrag.Drop(cursor);
-                Require(sample.Opacity == 1 && desk.Store.All().Count == 0, "Do not save over another application.");
-                Console.WriteLine("PASS dropping over a different window has no effect");
+                Require(sample.Opacity == 1 && desk.Store.All().Count == 0, "Do not save over a PaperDesk dialog.");
+                Console.WriteLine("PASS dropping over a PaperDesk dialog has no effect");
             }
             finally { blocker.Close(); }
             Lift();
@@ -105,8 +105,9 @@ static partial class UiChecks
         }
         try
         {
-            Require(desk.Settings.Theme == "notebook" && ThemePalette.Find(null).Id == "graphite",
-                "New profiles use Notebook and existing profiles retain the historical default.");
+            Require(desk.Settings.Theme == "system" && ThemePalette.Find(null).Id == "graphite" &&
+                ThemePalette.Current == ThemePalette.ForWindows(WindowsTheme.IsDark),
+                "New profiles follow Windows and existing profiles retain the historical default.");
             manager.Show();
             manager.StopMotion();
             Capture("welcome");

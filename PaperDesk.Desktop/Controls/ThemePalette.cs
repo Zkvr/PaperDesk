@@ -13,6 +13,7 @@ internal static class ThemePalette
     internal static readonly DeskTheme[] Choices =
     [
         new("notebook", "Блокнот", Rgb(0xFAF9F5), Rgb(0xFFFEFA), Rgb(0x354AF0)),
+        new("ink", "Чернила", Rgb(0x171C2F), Rgb(0x354062), Rgb(0xA6BAFF)),
         Graphite,
         new("ocean", "Океан", Rgb(0x13212D), Rgb(0x2A4C5B), Rgb(0x98DCD9)),
         new("clay", "Глина", Rgb(0x261B1E), Rgb(0x4F3135), Rgb(0xF3B49A))
@@ -20,7 +21,9 @@ internal static class ThemePalette
 
     private static ResourceDictionary? active;
     internal static DeskTheme Current { get; private set; } = Graphite;
-    internal static DeskTheme Find(string? id) => Choices.FirstOrDefault(theme => theme.Id == id) ?? Graphite;
+    internal static DeskTheme ForWindows(bool dark) => Choices[dark ? 1 : 0];
+    internal static DeskTheme Find(string? id) => id == "system" ? ForWindows(WindowsTheme.IsDark) :
+        Choices.FirstOrDefault(theme => theme.Id == id) ?? Graphite;
 
     internal static SolidColorBrush Brush(Color color, byte alpha = 255)
     {
