@@ -34,8 +34,9 @@ public static class StickyLayout
                 }
             if (Grid.GetRow(child) == 1 && child is Grid titleRow && titleRow.Children.OfType<TextBox>().FirstOrDefault() is { } title)
             {
-                title.FontSize = compact ? 17 : 21;
-                title.Padding = compact ? new Thickness(1,0,1,2) : new Thickness(1,5,1,10);
+                title.FontFamily = PaperType.Caveat;
+                title.FontSize = compact ? 21 : 29;
+                title.Padding = compact ? new Thickness(1,0,1,2) : new Thickness(1,3,1,10);
             }
             if (Grid.GetRow(child) == 3)
             {

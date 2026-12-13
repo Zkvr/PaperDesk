@@ -15,10 +15,14 @@ internal sealed class HelpWindow : UtilityWindow
             projects.Children.Add(Secondary(L.T("Включите стопки в разделе «Параметры → Поведение».")));
         else AddExamples(projects, desk);
 
+        Resources.MergedDictionaries.Add(new ResourceDictionary
+        {
+            Source = new Uri("pack://application:,,,/PaperDesk;component/Controls/NotebookArt.xaml")
+        });
         var gestures = Section(L.T("Жесты"));
-        Add(gestures, L.T("Перенесите листик на стол"), L.T("Перетащите карточку из менеджера на рабочий стол."));
-        Add(gestures, L.T("Соберите стопку"), L.T("Возьмитесь за верхнюю ручку и положите листик на другой."));
-        Add(gestures, L.T("Снимите верхний листик"), L.T("Потяните за нижнюю ручку, чтобы отделить один листик от стопки."));
+        Gesture(gestures, "FromGrid", L.T("Перенесите листик на стол"), L.T("Перетащите карточку из менеджера на рабочий стол."));
+        Gesture(gestures, "OnStack", L.T("Соберите стопку"), L.T("Возьмитесь за верхнюю ручку и положите листик на другой."));
+        Gesture(gestures, "FromStack", L.T("Снимите верхний листик"), L.T("Потяните за нижнюю ручку, чтобы отделить один листик от стопки."));
 
         var keys = Section(L.T("Горячие клавиши"));
         Shortcut(keys, desk.Settings.Hotkey, L.T("Новый листик на рабочем столе"));
@@ -76,6 +80,24 @@ internal sealed class HelpWindow : UtilityWindow
         };
     }
 
+    private void Gesture(Panel section, string drawing, string title, string text)
+    {
+        var line = new DockPanel { Margin = new Thickness(0, 4, 0, 9) };
+        var illustration = new Viewbox
+        {
+            Width = 112, Stretch = Stretch.Uniform, Child = (UIElement)FindResource(drawing),
+            Margin = new Thickness(0, 0, 18, 0), IsHitTestVisible = false
+        };
+        line.Children.Add(illustration);
+        var copy = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        copy.Children.Add(new TextBlock { Text = title, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
+        var body = Secondary(text);
+        body.Margin = new Thickness(0, 4, 0, 0);
+        copy.Children.Add(body);
+        line.Children.Add(copy);
+        section.Children.Add(line);
+    }
+
     private static void Add(Panel section, string title, string text)
     {
         section.Children.Add(new TextBlock { Text = title, TextWrapping = TextWrapping.Wrap, FontWeight = FontWeights.SemiBold });
@@ -86,11 +108,18 @@ internal sealed class HelpWindow : UtilityWindow
 
     private static void Shortcut(Panel section, string keys, string description)
     {
-        var line = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 9) };
-        var shortcut = new System.Windows.Documents.Run(keys) { FontWeight = FontWeights.SemiBold };
-        shortcut.SetResourceReference(System.Windows.Documents.TextElement.ForegroundProperty, "Accent");
-        line.Inlines.Add(shortcut);
-        line.Inlines.Add("  " + description);
+        var line = new DockPanel { Margin = new Thickness(0, 2, 0, 6) };
+        var shortcut = new Border
+        {
+            CornerRadius = new CornerRadius(6), BorderThickness = new Thickness(1, 1, 1, 2),
+            Padding = new Thickness(8, 4, 8, 4), Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center,
+            Child = new TextBlock { Text = string.IsNullOrWhiteSpace(keys) ? L.T("Не назначено") : keys, FontSize = 12.5, FontWeight = FontWeights.Medium }
+        };
+        shortcut.SetResourceReference(Border.BackgroundProperty, "DeskField");
+        shortcut.SetResourceReference(Border.BorderBrushProperty, "Edge");
+        DockPanel.SetDock(shortcut, Dock.Right);
+        line.Children.Add(shortcut);
+        line.Children.Add(new TextBlock { Text = description, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap });
         section.Children.Add(line);
     }
 }

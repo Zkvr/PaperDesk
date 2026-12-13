@@ -7,20 +7,31 @@ namespace PaperDesk.Desktop.Controls;
 public sealed class PaperColorPicker : UniformGrid
 {
     public static readonly DependencyProperty SelectedColorProperty = DependencyProperty.Register(
-        nameof(SelectedColor), typeof(string), typeof(PaperColorPicker), new PropertyMetadata("#F4E5AD", Changed));
+        nameof(SelectedColor), typeof(string), typeof(PaperColorPicker), new PropertyMetadata(PaperPalette.Colors[0].Color, Changed));
     public string SelectedColor { get => (string)GetValue(SelectedColorProperty); set => SetValue(SelectedColorProperty, value); }
     public event Action<string>? ColorSelected;
+
+    internal bool IsPastel { get; private set; }
 
     public PaperColorPicker()
     {
         Columns = 6;
+        ShowPalette(false);
+    }
+
+    internal void ShowPalette(bool pastel)
+    {
+        if (pastel == IsPastel && Children.Count != 0) return;
+        IsPastel = pastel;
+        Children.Clear();
         var style = (Style)FindResource("PaperSwatch");
-        foreach (var (name, color) in PaperPalette.Colors)
+        foreach (var (name, color) in pastel ? PaperPalette.Pastels : PaperPalette.Colors)
         {
             var button = new Button
             {
                 Style = style, Tag = color, ToolTip = name,
-                Content = new Ellipse { Width = 22, Height = 22, Fill = PaperPalette.Brush(color) }
+                Content = new Ellipse { Width = 22, Height = 22, Fill = PaperPalette.Brush(color),
+                    Stroke = ThemePalette.Brush(Colors.Black, 35), StrokeThickness = .75 }
             };
             AutomationProperties.SetName(button, name + L.T(" бумага"));
             button.Click += (_, _) => { SelectedColor = color; ColorSelected?.Invoke(color); };
@@ -29,7 +40,13 @@ public sealed class PaperColorPicker : UniformGrid
         Refresh();
     }
 
-    private static void Changed(DependencyObject obj, DependencyPropertyChangedEventArgs args) => ((PaperColorPicker)obj).Refresh();
+    private static void Changed(DependencyObject obj, DependencyPropertyChangedEventArgs args)
+    {
+        var picker = (PaperColorPicker)obj;
+        var value = PaperPalette.Normalize(picker.SelectedColor);
+        picker.ShowPalette(PaperPalette.Pastels.Any(paper => string.Equals(paper.Color, value, StringComparison.OrdinalIgnoreCase)));
+        picker.Refresh();
+    }
 
     private void Refresh()
     {

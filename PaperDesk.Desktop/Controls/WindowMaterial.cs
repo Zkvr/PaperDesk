@@ -20,7 +20,7 @@ public static class WindowMaterial
     {
         var window = (Window)sender!; if (window.AllowsTransparency || !GetEnabled(window)) return;
         var handle = new WindowInteropHelper(window).Handle;
-        var dark = 1; DwmSetWindowAttribute(handle, 20, ref dark, sizeof(int));
+        RefreshCaption(window);
         var round = 2; DwmSetWindowAttribute(handle, 33, ref round, sizeof(int));
         var transparency = Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "EnableTransparency", 1);
         if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22621) && !SystemParameters.HighContrast && !Equals(transparency, 0))
@@ -36,6 +36,22 @@ public static class WindowMaterial
         }
         window.SetResourceReference(Control.BackgroundProperty, "DeskWindowBackground");
     }
+    internal static void RefreshCaption(Window window)
+    {
+        if (window.AllowsTransparency || !GetEnabled(window)) return;
+        var handle = new WindowInteropHelper(window).Handle;
+        if (handle == 0) return;
+        var dark = ThemePalette.Current.Light ? 0 : 1;
+        DwmSetWindowAttribute(handle, 20, ref dark, sizeof(int));
+    }
+
+    internal static void FitToScreen(Window window)
+    {
+        var work = SystemParameters.WorkArea;
+        window.Width = Math.Max(window.MinWidth, Math.Min(window.Width, work.Width - 36));
+        window.Height = Math.Max(window.MinHeight, Math.Min(window.Height, work.Height - 36));
+    }
+
     public static void Reveal(FrameworkElement surface, bool enabled)
     {
         if (!enabled || !SystemParameters.ClientAreaAnimation) return;

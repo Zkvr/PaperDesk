@@ -119,7 +119,8 @@ internal static class StackMenu
         var window = new Window
         {
             Title = L.T(current == null ? "Новая стопка" : "Переименовать стопку"),
-            Owner = owner, Width = 340, SizeToContent = SizeToContent.Height,
+            Style = (Style)Application.Current.FindResource(typeof(Window)),
+            Owner = owner, Width = 380, SizeToContent = SizeToContent.Height,
             ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false,
             WindowStartupLocation = owner == null ? WindowStartupLocation.CenterScreen : WindowStartupLocation.CenterOwner
         };
@@ -129,6 +130,7 @@ internal static class StackMenu
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
         var cancel = new Button { Content = L.T("Отмена"), IsCancel = true };
         var confirm = new Button { Content = L.T(current == null ? "Создать" : "Сохранить"),
+            Style = (Style)Application.Current.FindResource("AccentButton"),
             IsDefault = true, IsEnabled = !string.IsNullOrWhiteSpace(input.Text) };
         input.TextChanged += (_, _) => confirm.IsEnabled = !string.IsNullOrWhiteSpace(input.Text);
         confirm.Click += (_, _) => window.DialogResult = true;

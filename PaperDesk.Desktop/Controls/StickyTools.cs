@@ -10,14 +10,29 @@ public static class StickyTools
     {
         var store = desk.Store;
         var current = store.GetPlacement(id);
-        var panel = new StackPanel { Width = 252, Margin = new Thickness(14) };
+        var panel = new StackPanel { Width = 271, Margin = new Thickness(16) };
         var popup = CreatePopup(desk, anchor, new ScrollViewer
         {
-            MaxHeight = 440, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = panel
+            MaxHeight = Math.Min(530, SystemParameters.WorkArea.Height - 60), VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = panel
         }, side);
         panel.Children.Add(new TextBlock { Text = L.T("Оформление листика"), FontSize = 17, FontWeight = FontWeights.SemiBold });
-        panel.Children.Add(Caption("Цвет бумаги", 10));
-        var colors = new PaperColorPicker { SelectedColor = current.Color, HorizontalAlignment = HorizontalAlignment.Left };
+        var colors = new PaperColorPicker { SelectedColor = current.Color };
+        var header = new DockPanel { Margin = new Thickness(0, 10, 0, 3) };
+        var tabs = new StackPanel { Orientation = Orientation.Horizontal };
+        foreach (var (pastel, name) in new[] { (false, "Яркие"), (true, "Пастельные") })
+        {
+            var tab = new RadioButton
+            {
+                Content = L.T(name), Style = (Style)Application.Current.FindResource("NavItem"),
+                FontSize = 12, Padding = new Thickness(8, 4, 8, 4), IsChecked = colors.IsPastel == pastel
+            };
+            tab.Checked += (_, _) => colors.ShowPalette(pastel);
+            tabs.Children.Add(tab);
+        }
+        DockPanel.SetDock(tabs, Dock.Right);
+        header.Children.Add(tabs);
+        header.Children.Add(Caption("Цвет бумаги", 0));
+        panel.Children.Add(header);
         colors.ColorSelected += color => Save(p => p with { Color = color });
         panel.Children.Add(colors);
 
@@ -36,6 +51,8 @@ public static class StickyTools
         var percentages = new[] { 0, 4, 8, 12, maxTransparency, transparency }.Distinct().Order()
             .Select(percent => (percent, $"{percent}%")).ToArray();
         Choice("Прозрачность", transparency, percentages, value => Save(p => p with { Opacity = 1 - value / 100d }));
+        Choice("Шрифт", current.Font, PaperType.Families.Select(name => (name, name)).ToArray(),
+            value => Save(p => p with { Font = value }));
 
         if (resize != null)
         {
@@ -111,33 +128,121 @@ public static class StickyTools
 
     public static Popup CreateActions(DeskController desk, Guid id, FrameworkElement target, Action<Placement> apply)
     {
-        var panel = new StackPanel { Margin = new Thickness(13), Width = 208 };
+        var store = desk.Store;
+        var current = store.GetPlacement(id);
+        var panel = new StackPanel { Margin = new Thickness(10), Width = 235 };
         var popup = CreatePopup(desk, target, panel, PlacementMode.Bottom);
-        void Save(Placement value) { desk.Store.SavePlacement(value); apply(value); }
-        panel.Children.Add(new TextBlock{Text=L.T("Размер текста"),FontSize=11,Foreground=(Brush)Application.Current.FindResource("MutedInk"),Margin=new Thickness(3,13,0,5)});
-        var textPanel=new StackPanel{Margin=new Thickness(2,9,2,7)};
-        var font=new ComboBox{ItemsSource=new[]{"Segoe UI","Georgia","Consolas"},SelectedItem=desk.Store.GetPlacement(id).Font,FontSize=12,Margin=new Thickness(0,0,0,9)};font.SelectionChanged+=(_,_)=>{if(font.SelectedItem is string name)Save(desk.Store.GetPlacement(id) with{Font=name});};textPanel.Children.Add(font);
-        var sizeRow=new Grid();sizeRow.ColumnDefinitions.Add(new ColumnDefinition{Width=GridLength.Auto});sizeRow.ColumnDefinitions.Add(new ColumnDefinition());sizeRow.ColumnDefinitions.Add(new ColumnDefinition{Width=GridLength.Auto});
-        var size=new TextBlock{Text=desk.Store.GetPlacement(id).FontSize.ToString("0"),VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Center,Foreground=(Brush)Application.Current.FindResource("Ink")};Grid.SetColumn(size,1);sizeRow.Children.Add(size);
-        foreach(var (symbol,delta,col) in new[]{("−",-2,0),("+",2,2)}){var button=new Button{Content=symbol,Width=36,Padding=new Thickness(6,3,6,3),Margin=new Thickness(0),ToolTip=delta<0?L.T("Уменьшить текст"):L.T("Увеличить текст")};Grid.SetColumn(button,col);sizeRow.Children.Add(button);button.Click+=(_,_)=>{var p=desk.Store.GetPlacement(id);var next=p with{FontSize=Math.Clamp(p.FontSize+delta,12,32)};Save(next);size.Text=next.FontSize.ToString("0");};}
-        panel.Children.Add(sizeRow);panel.Children.Add(new Expander{Header=L.T("Шрифт"),Content=textPanel,Margin=new Thickness(3,10,0,9),Foreground=(Brush)Application.Current.FindResource("Ink"),FontSize=12});
-        Button Action(string glyph,string label,Action action,bool danger=false)
+        void Save(Func<Placement, Placement> change)
         {
-            var row=new Grid{Width=180};row.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(25)});row.ColumnDefinitions.Add(new ColumnDefinition());row.Children.Add(new TextBlock{Text=glyph,FontFamily=new FontFamily("Segoe MDL2 Assets"),FontSize=13,VerticalAlignment=VerticalAlignment.Center,Foreground=danger?new SolidColorBrush(Color.FromRgb(225,167,167)):(Brush)Application.Current.FindResource("MutedInk")});var caption=new TextBlock{Text=label,FontSize=12,VerticalAlignment=VerticalAlignment.Center,Foreground=danger?new SolidColorBrush(Color.FromRgb(225,167,167)):(Brush)Application.Current.FindResource("Ink")};Grid.SetColumn(caption,1);row.Children.Add(caption);var b=new Button{Content=row,Padding=new Thickness(10,9,10,9),Margin=new Thickness(0,1,0,1)};b.Click+=(_,_)=>{popup.IsOpen=false;action();};System.Windows.Automation.AutomationProperties.SetName(b,label);panel.Children.Add(b);return b;
+            if (!ReferenceEquals(store, desk.Store) || store.Find(id) is not { Note.DeletedAt: null })
+            { popup.IsOpen = false; return; }
+            var value = change(store.GetPlacement(id));
+            store.SavePlacement(value);
+            apply(value);
         }
-        Action("\uE734", L.T("Избранное"), () => { var p = desk.Store.GetPlacement(id); Save(p with { Favorite = !p.Favorite }); });
-        Action("\uE80A",L.T("Открыть менеджер"),desk.ShowManager);
+
+        var font = new ComboBox
+        {
+            ItemsSource = PaperType.Families, SelectedItem = current.Font,
+            FontSize = 13, Margin = new Thickness(3, 3, 3, 5)
+        };
+        System.Windows.Automation.AutomationProperties.SetName(font, L.T("Шрифт"));
+        font.SelectionChanged += (_, _) =>
+        {
+            if (font.SelectedItem is string name) Save(p => p with { Font = name });
+        };
+        panel.Children.Add(font);
+
+        var sizeRow = new DockPanel { Margin = new Thickness(8, 0, 3, 0) };
+        var stepper = new StackPanel { Orientation = Orientation.Horizontal };
+        var size = new TextBlock
+        {
+            Text = current.FontSize.ToString("0"), TextAlignment = TextAlignment.Center, Width = 30,
+            VerticalAlignment = VerticalAlignment.Center, FontSize = 14, FontWeight = FontWeights.SemiBold
+        };
+        var decrease = Step("−", "Уменьшить текст");
+        var increase = Step("+", "Увеличить текст");
+        decrease.Click += (_, _) => ResizeText(-2);
+        increase.Click += (_, _) => ResizeText(2);
+        ShowSize(current.FontSize);
+        stepper.Children.Add(decrease);
+        stepper.Children.Add(size);
+        stepper.Children.Add(increase);
+        DockPanel.SetDock(stepper, Dock.Right);
+        sizeRow.Children.Add(stepper);
+        sizeRow.Children.Add(new TextBlock { Text = L.T("Размер текста"), FontSize = 13, VerticalAlignment = VerticalAlignment.Center });
+        panel.Children.Add(sizeRow);
+        var line = new Border { Height = 1, Margin = new Thickness(6, 6, 6, 6) };
+        line.SetResourceReference(Border.BackgroundProperty, "Hairline");
+        panel.Children.Add(line);
+
+        AddCommand("Star", current.Favorite ? "Убрать из избранного" : "В избранное",
+            () => Save(p => p with { Favorite = !p.Favorite }), filled: current.Favorite);
+        AddCommand("Notes", "Открыть менеджер", desk.ShowManager);
         if (desk.Settings.StackedNotes)
         {
-            Action("\uE7B8", L.T("В стопку…"), () => StackMenu.Assign(desk, target, [id]));
+            AddCommand("Stack", "В стопку…", () => StackMenu.Assign(desk, target, [id]));
             if (desk.SurfaceStack(id).HasValue)
-                Action("\uE8A7", L.T("Извлечь из стопки"), () => desk.ExtractFromStack([id]));
+                AddCommand("Extract", "Извлечь из стопки", () => desk.ExtractFromStack([id]));
         }
         if (desk.SurfaceStack(id) is Guid group && (group != Guid.Empty || desk.StackNotes(group).Count > 1))
-            Action("\uE8BB", L.T("Закрыть стопку"), () => desk.CloseStack(group));
-        Action("\uE7B8",L.T("В архив"),()=>desk.ChangeState(id,"archive"));
-        Action("\uE74D",L.T("В корзину"),()=>desk.ChangeState(id,"trash"),true);
+            AddCommand("Close", "Закрыть стопку", () => desk.CloseStack(group));
+        AddCommand("Archive", "В архив", () => desk.ChangeState(id, "archive"));
+        AddCommand("Trash", "В корзину", () => desk.ChangeState(id, "trash"), danger: true);
+
+        panel.PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key != System.Windows.Input.Key.Escape || font.IsDropDownOpen) return;
+            popup.IsOpen = false;
+            target.Focus();
+            e.Handled = true;
+        };
         return popup;
+
+        void ShowSize(double value)
+        {
+            size.Text = value.ToString("0");
+            decrease.IsEnabled = value > 12;
+            increase.IsEnabled = value < 32;
+        }
+
+        void ResizeText(int delta)
+        {
+            Save(p => p with { FontSize = Math.Clamp(p.FontSize + delta, 12, 32) });
+            if (popup.IsOpen) ShowSize(store.GetPlacement(id).FontSize);
+        }
+
+        static Button Step(string symbol, string label)
+        {
+            var control = new Button
+            {
+                Content = symbol, Width = 34, Height = 32, Padding = default, Margin = default,
+                ToolTip = L.T(label), FontSize = 18
+            };
+            System.Windows.Automation.AutomationProperties.SetName(control, L.T(label));
+            return control;
+        }
+
+        void AddCommand(string kind, string key, Action action, bool danger = false, bool filled = false)
+        {
+            var label = L.T(key);
+            var line = new DockPanel();
+            line.Children.Add(new InkIcon { Kind = kind, Filled = filled, Width = 17, Height = 17, Margin = new Thickness(0, 0, 11, 0) });
+            line.Children.Add(new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap });
+            var control = new Button
+            {
+                Content = line, HorizontalContentAlignment = HorizontalAlignment.Stretch, FontSize = 13,
+                Padding = new Thickness(9, 7, 9, 7), Margin = new Thickness(0, 1, 0, 1)
+            };
+            if (danger || filled) control.SetResourceReference(Control.ForegroundProperty, danger ? "WarningInk" : "Accent");
+            System.Windows.Automation.AutomationProperties.SetName(control, label);
+            control.Click += (_, _) =>
+            {
+                popup.IsOpen = false;
+                if (ReferenceEquals(store, desk.Store) && store.Find(id) is { Note.DeletedAt: null }) action();
+            };
+            panel.Children.Add(control);
+        }
     }
 
     public static Popup CreateStackPicker(DeskController desk, Guid active, FrameworkElement target)
@@ -150,7 +255,7 @@ public static class StickyTools
         {
             var rename = new Button
             {
-                Content = "\uE70F", FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 13,
+                Content = new InkIcon { Kind = "Edit", Width = 16, Height = 16 },
                 Padding = new Thickness(8, 4, 8, 4), Margin = new Thickness(0),
                 ToolTip = L.T("Переименовать стопку")
             };
@@ -202,7 +307,7 @@ public static class StickyTools
             if (selected)
             {
                 current = button;
-                button.Background = new SolidColorBrush(Color.FromArgb(40, 232, 200, 140));
+                button.SetResourceReference(Control.BackgroundProperty, "AccentTint");
             }
             System.Windows.Automation.AutomationProperties.SetName(button, $"{index + 1}. {title}" + (selected ? L.T(", текущий листик") : ""));
             button.Click += (_, _) => { popup.IsOpen = false; desk.SelectStackNote(note.Id); };
@@ -235,11 +340,13 @@ public static class StickyTools
     {
         var frame = new Border
         {
-            BorderBrush = new SolidColorBrush(Color.FromArgb(35, 255, 255, 255)), BorderThickness = new Thickness(1),
+            BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(12), Child = content, Margin = new Thickness(8),
-            Effect = new System.Windows.Media.Effects.DropShadowEffect { Color = Colors.Black, BlurRadius = 15, ShadowDepth = 4, Opacity = .3 }
+            Effect = new System.Windows.Media.Effects.DropShadowEffect { Color = Colors.Black, BlurRadius = 14, ShadowDepth = 4, Opacity = .2 }
         };
         frame.SetResourceReference(Border.BackgroundProperty, "DeskPopup");
+        frame.SetResourceReference(Border.BorderBrushProperty, "Edge");
+        frame.SetValue(System.Windows.Documents.TextElement.FontFamilyProperty, PaperType.Onest);
         frame.SetResourceReference(System.Windows.Documents.TextElement.ForegroundProperty, "Ink");
         return new Popup
         {

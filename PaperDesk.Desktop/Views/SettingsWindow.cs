@@ -10,7 +10,7 @@ internal sealed class SettingsWindow : UtilityWindow
     private readonly DeskController desk;
     private readonly TextBlock message = Secondary("");
 
-    internal SettingsWindow(DeskController controller) : base(L.T("Параметры"), null, 664, 508)
+    internal SettingsWindow(DeskController controller) : base(L.T("Параметры"), null, 788, 554)
     {
         desk = controller;
         var settings = desk.Settings;
@@ -102,25 +102,25 @@ internal sealed class SettingsWindow : UtilityWindow
     private FrameworkElement ThemeChoices()
     {
         var content = new StackPanel();
-        var themes = new UniformGrid { Columns = 3, Margin = new Thickness(-4, 9, -4, 0) };
+        var themes = new WrapPanel { Margin = new Thickness(-4, 9, -4, 0), ItemWidth = 131 };
         content.Children.Add(themes);
         var selected = ThemePalette.Find(desk.Settings.Theme);
         foreach (var theme in ThemePalette.Choices)
         {
-            var sample = new Grid { Height = 51, Margin = new Thickness(7, 7, 7, 0) };
+            var sample = new Grid { Height = 64, Margin = new Thickness(7, 7, 7, 0) };
             sample.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             sample.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(2, GridUnitType.Star) });
             var rail = new Border { Background = ThemePalette.Brush(theme.Panel), CornerRadius = new CornerRadius(3), Margin = new Thickness(0, 0, 5, 0) };
             rail.Child = new Border { Background = ThemePalette.Brush(theme.Accent), CornerRadius = new CornerRadius(2), Height = 5, Margin = new Thickness(4, 8, 4, 0), VerticalAlignment = VerticalAlignment.Top };
             sample.Children.Add(rail);
-            var sheet = new PaperSurface { Fill = PaperPalette.Brush("#F4E5AD") };
-            sheet.Child = new TextBlock { Text = "Aa", FontSize = 18, FontFamily = new FontFamily("Segoe Print"), Foreground = (Brush)FindResource("PaperInk"), Margin = new Thickness(7, 5, 4, 4) };
+            var sheet = new PaperSurface { Fill = PaperPalette.Brush(PaperPalette.Colors[0].Color) };
+            sheet.Child = new TextBlock { Text = "Aa", FontSize = 24, FontFamily = PaperType.Caveat, FontWeight = FontWeights.Bold, Foreground = (Brush)FindResource("PaperInk"), Margin = new Thickness(7, 5, 4, 4) };
             Grid.SetColumn(sheet, 1);
             sample.Children.Add(sheet);
             var preview = new Border { Background = ThemePalette.Brush(theme.Shell), CornerRadius = new CornerRadius(5), Padding = new Thickness(0, 0, 0, 7), Child = sample };
             var body = new StackPanel();
             body.Children.Add(preview);
-            body.Children.Add(new TextBlock { Text = L.T(theme.Label), Margin = new Thickness(2, 7, 2, 1), FontWeight = FontWeights.SemiBold });
+            body.Children.Add(new TextBlock { Text = L.T(theme.Label), Margin = new Thickness(2, 7, 2, 1), FontSize = 13, FontWeight = FontWeights.SemiBold });
             var choice = new RadioButton { Content = body, GroupName = "DeskTheme", IsChecked = theme == selected, Style = (Style)FindResource("ThemeChoice") };
             System.Windows.Automation.AutomationProperties.SetName(choice, L.T(theme.Label));
             choice.Checked += (_, _) =>

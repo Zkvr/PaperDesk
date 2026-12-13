@@ -117,7 +117,7 @@ public partial class StickyWindow : Window
     private void ApplyStyle(Placement p)
     {
         Paper.ApplyAppearance(p);
-        StackBack1.CornerRadius = StackBack2.CornerRadius = new CornerRadius(p.Corners == "square" ? 0 : 10);
+        StackBack1.CornerRadius = StackBack2.CornerRadius = new CornerRadius(p.Corners switch { "square" => 0, "round" => 12, _ => 6 });
         if (shadowStyle != p.Shadow)
         {
             shadowStyle = p.Shadow;
@@ -126,11 +126,13 @@ public partial class StickyWindow : Window
             FitPaperShadow();
         }
         ColorDot.Fill = Paper.Fill;
-        BodyBox.FontFamily = new FontFamily(p.Font);
+        BodyBox.FontFamily = PaperType.Face(p.Font);
         BodyBox.FontSize = Math.Clamp(p.FontSize, 12, 32);
         BodyBox.QueueWebSync();
-        PinButton.Background = p.Topmost ? new SolidColorBrush(Color.FromArgb(40, 80, 65, 28)) : Brushes.Transparent;
+        PinGlyph.Filled = p.Topmost;
+        PinButton.Background = p.Topmost ? new SolidColorBrush(Color.FromArgb(28, 35, 29, 48)) : Brushes.Transparent;
         PinButton.ToolTip = p.Topmost ? L.T("Открепить от переднего плана") : L.T("Закрепить поверх окон");
+        System.Windows.Automation.AutomationProperties.SetName(PinButton, (string)PinButton.ToolTip);
     }
     public void RefreshContent(IReadOnlyList<Note>? notes = null) => DisplayNote(NoteId, notes);
     internal void RefreshEditedContent() => DisplayNote(NoteId, textOnly: true);
@@ -361,6 +363,9 @@ public partial class StickyWindow : Window
     private void ApplyLayout()
     {
         var compact=StickyLayout.IsCompact(Width,Height);
+        // Trash remains in the menu when a narrow clip also needs stack and flip controls.
+        TrashButton.Visibility = Width < 255 && ClipFlipButton.Visibility == Visibility.Visible
+            ? Visibility.Collapsed : Visibility.Visible;
         StickyLayout.Apply(SheetContent,compact);
         SheetFrame.Margin = StickyLayout.FaceMargin(Width, Height);
         StackBack1.Margin=compact?new Thickness(13,15,5,10):new Thickness(21,26,9,12);

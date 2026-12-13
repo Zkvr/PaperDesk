@@ -36,8 +36,8 @@ public record Placement
     public double Height { get; init; } = 330;
     public bool Visible { get; init; }
     public bool Topmost { get; init; }
-    public string Color { get; init; } = "#FFF1AA";
-    public string Font { get; init; } = "Segoe UI";
+    public string Color { get; init; } = "#FFEB83";
+    public string Font { get; init; } = "Onest";
     public double FontSize { get; init; } = 17;
     public bool Favorite { get; init; }
     public string Texture { get; init; } = "fibres";

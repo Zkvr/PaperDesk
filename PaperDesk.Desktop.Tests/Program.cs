@@ -37,11 +37,16 @@ static partial class UiChecks
         System.Globalization.CultureInfo.CurrentUICulture = System.Globalization.CultureInfo.GetCultureInfo("ru-RU");
         Require(PaperDesk.Core.L.T("Все заметки") == "Все заметки", "Russian UI strings must follow the UI culture");
         var englishAppearance = args is ["--appearance", _, "en"];
-        if (englishAppearance)
+        if (englishAppearance || args is ["--notebook", _, "en"])
             System.Globalization.CultureInfo.CurrentUICulture = System.Globalization.CultureInfo.CurrentCulture =
                 System.Globalization.CultureInfo.GetCultureInfo("en-US");
         var app=new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         app.Resources.MergedDictionaries.Add(new ResourceDictionary { Source=new Uri("pack://application:,,,/PaperDesk;component/Controls/Theme.xaml") });
+        if (args is ["--notebook", var notebookFolder, "en" or "ru"]) return CheckNotebook(notebookFolder, args[2] == "en");
+        if (args is ["--notebook-demo", var demoFolder, var demoPng, "en" or "ru"])
+            return WriteNotebookDemo(demoFolder, demoPng, args[3] == "en");
+        if (args is ["--welcome-drag", var welcomeFolder]) return CheckWelcomeDrag(welcomeFolder);
+        if (args is ["--notebook-web", var typeFolder]) return WebEditorChecks.CheckPaperType(typeFolder);
         if (args is ["--vlad-drag", var dragFolder]) return VladDragChecks.Run(dragFolder);
         if (args is ["--vlad-motion", var motionFolderPath]) { CheckVladClipMotion(motionFolderPath); return 0; }
         if (args is ["--clip-motion", var inspection]) { CheckClipMotion(inspection); return 0; }
@@ -166,10 +171,10 @@ static partial class UiChecks
         }
         var ink=((SolidColorBrush)app.FindResource("Ink")).Color;
         Require(Contrast(ink,Color.FromRgb(27,30,36))>10,"Dark theme foreground must be readable");
-        foreach(var (_,color) in PaperPalette.Colors)Require(Contrast(Color.FromRgb(48,45,41),PaperPalette.Brush(color).Color)>8,"Paper text contrast");
+        foreach(var (_,color) in PaperPalette.Colors)Require(Contrast(PaperPalette.Brush(PaperPalette.Ink).Color,PaperPalette.Brush(color).Color)>8,"Paper text contrast");
         Console.WriteLine("PASS contrast exceeds 10:1 on graphite and 8:1 on every paper");
-        var picker=new PaperColorPicker{SelectedColor="#F4E5AD",Width=208,Height=68};picker.ColorSelected+=color=>store.SavePlacement(new Placement{NoteId=note.Id,Color=color});Layout(picker);var colorButtons=Descendants(picker).OfType<Button>().ToList();
-        Require(colorButtons.Count==12&&colorButtons.All(b=>b.Content is System.Windows.Shapes.Ellipse),"Color choices must be visible swatches");colorButtons[9].RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));Require(store.GetPlacement(note.Id).Color=="#B7DBDA","New swatch click must persist the selected color");
+        var picker=new PaperColorPicker{SelectedColor=PaperPalette.Colors[0].Color,Width=208,Height=68};picker.ColorSelected+=color=>store.SavePlacement(new Placement{NoteId=note.Id,Color=color});Layout(picker);var colorButtons=Descendants(picker).OfType<Button>().ToList();
+        Require(colorButtons.Count==12&&colorButtons.All(b=>b.Content is System.Windows.Shapes.Ellipse),"Color choices must be visible swatches");colorButtons[9].RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));Require(store.GetPlacement(note.Id).Color==PaperPalette.Colors[9].Color,"New swatch click must persist the selected color");
         Console.WriteLine("PASS visual color swatches persist the selected color");
         var paperButton=new Button{Style=(Style)app.FindResource("PaperButton"),Content="2 / 2  ⌄",Width=210,Height=36};Layout(paperButton);
         var renderedLabel=Descendants(paperButton).OfType<TextBlock>().First(x=>x.Text.Contains("2 / 2"));
@@ -293,7 +298,11 @@ static partial class UiChecks
         Require(toolbarButtons.ActualWidth+17<=compactToolbar.ActualWidth,"Compact toolbar must leave a separate drag handle");
         var compactCheck=Descendants(compactBody).OfType<CheckBox>().First();Require(compactCheck.ActualHeight<=compactBody.ActualHeight,"First complete task must fit at minimum size");compactCheck.IsChecked=true;compactCheck.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));Require(compactBody.Text.StartsWith("☑"),"Tasks must remain clickable at minimum size");
         SaveRender(compactPaper,Path.Combine(folder,"compact-minimum.png"));
-        StickyLayout.Apply(compactContent,false);Require(compactTitle.FontSize==21,"Growing a sheet restores regular title size");
+        Require(compactTitle.FontFamily.Equals(PaperType.Caveat) && compactTitle.FontSize == 21,
+            "The compact heading must use the bundled handwriting face");
+        StickyLayout.Apply(compactContent, false);
+        Require(compactTitle.FontFamily.Equals(PaperType.Caveat) && compactTitle.FontSize == 29,
+            "Growing a sheet restores regular title size");
         Console.WriteLine("PASS minimum-size layout leaves readable, interactive body content");
         var palettePanel=new StackPanel{Margin=new Thickness(14)};palettePanel.Children.Add(new TextBlock{Text="Цвет бумаги",FontSize=11,Foreground=(Brush)app.FindResource("MutedInk"),Margin=new Thickness(3,0,0,9)});palettePanel.Children.Add(picker);var paletteFrame=new Border{Width=238,Height=127,Background=new SolidColorBrush(Color.FromRgb(37,42,50)),CornerRadius=new CornerRadius(12),Child=palettePanel};Layout(paletteFrame);SaveRender(paletteFrame,Path.Combine(folder,"color-picker.png"));
         var surface=new PaperSurface{Width=330,Height=370,Fill=PaperPalette.Brush("#F4E5AD")};
@@ -751,10 +760,11 @@ static partial class UiChecks
                 var peer = new System.Windows.Automation.Peers.MenuItemAutomationPeer(placement);
                 ((System.Windows.Automation.Provider.IExpandCollapseProvider)peer.GetPattern(
                     System.Windows.Automation.Peers.PatternInterface.ExpandCollapse)).Expand();
-                Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.Background);
                 var choice = placement.Items.OfType<MenuItem>().Single(item => Equals(item.Header, label));
-                Require(placement.Template.FindName("PART_Popup", placement) is Popup { IsOpen: true } && choice.IsVisible,
-                    $"The live image submenu must show {label}, menu={menu.IsOpen}, submenu={placement.IsSubmenuOpen}, choice={choice.IsVisible}");
+                // UI Automation can enqueue popup layout after the next dispatcher pass.
+                PumpUntil(() => menu.IsOpen && placement.IsSubmenuOpen &&
+                    placement.Template.FindName("PART_Popup", placement) is Popup { IsOpen: true } && choice.IsVisible,
+                    $"The live image submenu must show {label}");
                 choice.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
                 menu.IsOpen = false;
                 manager.UpdateLayout();
@@ -1036,6 +1046,14 @@ static partial class UiChecks
             Require(!Descendants(actions).OfType<PaperColorPicker>().Any(),
                 "The sheet actions must leave the color picker in the appearance panel.");
 
+            var bigger = Descendants(actions).OfType<Button>().Single(b => Equals(b.Content, "+"));
+            bigger.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            Require(desk.Store.GetPlacement(note.Id).FontSize == 19, "The size control must update the current note.");
+            Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.Background);
+            Require(Descendants(actions).OfType<TextBlock>().Any(label => label.Text == "19"),
+                "The size label must agree with the stored size.");
+            SavePaperPair((FrameworkElement)sticky.Content, actions, Path.Combine(folder, "sheet-actions.png"));
+
             var button = (Button)sticky.FindName("AppearanceButton");
             button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
             Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.Background);
@@ -1043,7 +1061,19 @@ static partial class UiChecks
                 border.Child is ScrollViewer { Content: StackPanel stack } && stack.Children.OfType<PaperColorPicker>().Any());
             Require(!english || Descendants(panel).OfType<TextBlock>().Any(label => label.Text == "Paper appearance"),
                 "Public screenshots must use the English appearance panel");
+            var picker = Descendants(panel).OfType<PaperColorPicker>().Single();
+            Require(picker.IsPastel, "A saved color must open the corresponding palette.");
+            var palettes = Descendants(panel).OfType<RadioButton>().ToArray();
+            palettes[0].IsChecked = true;
+            Require(!picker.IsPastel && desk.Store.GetPlacement(note.Id).Color == "#B7DBDA",
+                "Browsing colors must not change the stored note.");
+            ((Button)picker.Children[9]).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            Require(desk.Store.GetPlacement(note.Id).Color == PaperPalette.Colors[9].Color, "Bright swatch must update the sheet.");
+            palettes[1].IsChecked = true;
+            ((Button)picker.Children[9]).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            Require(desk.Store.GetPlacement(note.Id).Color == "#B7DBDA", "Earlier colors must still be selectable.");
             var options = Descendants(panel).OfType<ComboBox>().ToArray();
+            options[4].SelectedIndex = 1;
             options[0].SelectedIndex = 2;
             options[1].SelectedIndex = 1;
             options[2].SelectedIndex = 0;
@@ -1057,13 +1087,15 @@ static partial class UiChecks
             Require(placement is { Texture: "linen", Corners: "round", Shadow: "none", Width: 240, Height: 220 } &&
                 Math.Abs(placement.Opacity - Placement.MinimumOpacity) < .0001 && paper.Effect == null && paper.Texture == "linen",
                 "Paper options must update the real sheet and persist on the correct note");
+            Require(placement.Font == "Caveat" && PaperType.Name(body.FontFamily) == "Caveat" && body.FontSize == 19,
+                "Typography must survive changes to the paper and size.");
             Require(sticky.Opacity == 1 && paper.Opacity == 1 && body.Text == note.Body,
                 "Only the paper face should become translucent");
-            foreach (var (_, color) in PaperPalette.Colors)
+            foreach (var (_, color) in PaperPalette.Colors.Concat(PaperPalette.Pastels))
             {
                 var fill = PaperPalette.Brush(color).Color;
                 var darkest = Color.FromRgb((byte)(fill.R * Placement.MinimumOpacity), (byte)(fill.G * Placement.MinimumOpacity), (byte)(fill.B * Placement.MinimumOpacity));
-                Require(Contrast(Color.FromRgb(48, 45, 41), darkest) >= 4.5, "Ink must be readable on each translucent swatch");
+                Require(Contrast(PaperPalette.Brush(PaperPalette.Ink).Color, darkest) >= 4.5, "Ink must be readable on each translucent swatch");
             }
             SavePaperPair((FrameworkElement)sticky.Content, panel, Path.Combine(folder, "paper-appearance.png"));
         }

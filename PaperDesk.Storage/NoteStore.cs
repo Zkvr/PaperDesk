@@ -439,7 +439,7 @@ public sealed class NoteStore : INoteStore, IDisposable
         return p with
         {
             Color = validColor ? color! : defaults.Color,
-            Font = p.Font is "Segoe UI" or "Georgia" or "Consolas" ? p.Font : defaults.Font,
+            Font = p.Font is "Onest" or "Caveat" or "Segoe UI" or "Georgia" or "Consolas" ? p.Font : defaults.Font,
             Texture = p.Texture is "fibres" or "smooth" or "linen" ? p.Texture : defaults.Texture,
             Corners = p.Corners is "folded" or "round" or "square" ? p.Corners : defaults.Corners,
             Shadow = p.Shadow is "none" or "soft" or "deep" ? p.Shadow : defaults.Shadow,

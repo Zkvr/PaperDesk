@@ -3,7 +3,7 @@ namespace PaperDesk.Desktop.Controls;
 /// <summary>Draws the sheet and the edges that curl behind the hand.</summary>
 public sealed class PaperSurface : Decorator
 {
-    public static readonly DependencyProperty FillProperty = DependencyProperty.Register(nameof(Fill), typeof(Brush), typeof(PaperSurface), new FrameworkPropertyMetadata(new SolidColorBrush(Color.FromRgb(244, 229, 173)), FrameworkPropertyMetadataOptions.AffectsRender));
+    public static readonly DependencyProperty FillProperty = DependencyProperty.Register(nameof(Fill), typeof(Brush), typeof(PaperSurface), new FrameworkPropertyMetadata(PaperPalette.Brush(PaperPalette.Colors[0].Color), FrameworkPropertyMetadataOptions.AffectsRender));
     public Brush Fill { get => (Brush)GetValue(FillProperty); set => SetValue(FillProperty, value); }
     private static readonly DependencyProperty PoseProperty = DependencyProperty.Register(
         nameof(Pose), typeof(PaperPose), typeof(PaperSurface), new FrameworkPropertyMetadata(PaperPose.Flat, FrameworkPropertyMetadataOptions.AffectsRender));
@@ -86,7 +86,7 @@ public sealed class PaperSurface : Decorator
         var topBow = top * bow * .65;
         var anchorX = Math.Clamp(anchor.X * w, w * .08, w * .92);
         var nearGlue = 1 - anchor.Y;
-        var radius = Corners == "square" ? 0 : 10;
+        var radius = Corners switch { "square" => 0, "round" => 12, _ => 6 };
         var folded = Corners == "folded";
         var topLeft = new Corner(0, 0, 1, 1, span, left * .48 + top * .72, radius);
         var topRight = new Corner(w, 0, -1, 1, span, right * .48 + top * .72, radius);
@@ -230,7 +230,7 @@ public sealed class PaperSurface : Decorator
         for (var y = 0; y < size; y++)
         for (var x = 0; x < size; x++)
         {
-            var grain = random.Next(-10, 14);
+            var grain = linen ? random.Next(-10, 14) : random.Next(-15, 20);
             if (linen)
             {
                 var warp = (x / 4 + y / 4) % 2 == 0;
@@ -247,7 +247,7 @@ public sealed class PaperSurface : Decorator
                 var y = random.Next(size);
                 var slope = random.NextDouble() * 1.6 - .8;
                 var length = random.Next(3, 13);
-                var tone = i % 3 == 0 ? 80 : -30;
+                var tone = i % 3 == 0 ? 56 : -24;
                 for (var j = 0; j < length; j++)
                 {
                     var weight = Math.Sin(Math.PI * (j + .5) / length);

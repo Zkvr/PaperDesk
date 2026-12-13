@@ -3,6 +3,7 @@ using System.Runtime.InteropServices;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using PaperDesk.Desktop.Views;
+using PaperDesk.Desktop.Controls;
 using Forms = System.Windows.Forms;
 
 namespace PaperDesk.Desktop.Services;
@@ -46,7 +47,7 @@ public sealed partial class DeskController
     {
         var id = Store.CreateClip(png, new Placement
         {
-            X = bounds.X, Y = bounds.Y, Width = bounds.Width, Height = bounds.Height
+            X = bounds.X, Y = bounds.Y, Width = bounds.Width, Height = bounds.Height, Color = PaperPalette.Ivory
         });
         ReconcileWindows(animateOpening: false, clipLanding: (id, landingDirection));
         return id;

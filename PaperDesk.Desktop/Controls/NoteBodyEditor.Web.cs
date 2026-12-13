@@ -81,7 +81,8 @@ public sealed partial class NoteBodyEditor
         Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
         {
             webQueued = false;
-            if (!IsLoaded || !IsVisible) return;
+            // A collapsed inspector must still detach the active document from its browser.
+            if (!IsLoaded || (!IsVisible && pictures?.WebNote != null)) return;
             if (webEditor == null && pictures?.WebNote != null) _ = StartWebEditor();
             if (IsWebActive) SyncWebDocument();
         });
@@ -162,7 +163,12 @@ public sealed partial class NoteBodyEditor
             };
             try
             {
-                if (contentType != "text/plain") stream = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "WebEditor", path));
+                if (path is "Onest-400.ttf" or "Onest-700.ttf" or "Caveat-400.ttf" or "Caveat-700.ttf")
+                {
+                    stream = PaperType.OpenResource(path);
+                    contentType = "font/ttf";
+                }
+                else if (contentType != "text/plain") stream = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "WebEditor", path));
                 else if (path.StartsWith("picture/", StringComparison.Ordinal) && Guid.TryParseExact(path[8..], "D", out var imageId) &&
                     pictures?.WebNote is { } note && note.Store == webDesk?.Store &&
                     note.Store.ReadImage(note.Id, imageId) is { } png)
@@ -247,7 +253,7 @@ public sealed partial class NoteBodyEditor
     {
         type = "load", revision = document.Revision, body = document.Body, maxChangeChars = MaxChangeChars,
         images = document.Store.ImageLayouts(document.Id).Select(picture => WebPicture.From(picture.Id, picture.Layout)).ToArray(),
-        editable, font = FontFamily.Source, fontSize = FontSize, canSearch = webSearch != null,
+        editable, font = PaperType.Name(FontFamily), fontSize = FontSize, canSearch = webSearch != null,
         russian = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "ru"
     }, WebJson);
 

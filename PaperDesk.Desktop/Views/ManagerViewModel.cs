@@ -17,6 +17,7 @@ public sealed record NoteCard(Guid Id, string Title, string Preview, string Date
     public string MorePictures => Picture is { Count: > 1 } ? $"+{Picture.Count - 1}" : "";
     public bool HasTitle { get; init; }
     public bool HasBody { get; init; }
+    public string Summary => Preview.ReplaceLineEndings("  ");
 }
 
 public sealed class CardPicture
@@ -195,7 +196,8 @@ public sealed class ManagerViewModel : INotifyPropertyChanged
     {
         var n = row.Note;
         var preview = Preview(row, previous, picture != null);
-        return new NoteCard(n.Id, string.IsNullOrWhiteSpace(n.Title) ? L.T("Без названия") : n.Title, preview,
+        var title = string.IsNullOrWhiteSpace(n.Title) ? L.T(n.IsClip ? "Вырезка" : "Без названия") : n.Title;
+        return new NoteCard(n.Id, title, preview,
             n.UpdatedAt.ToLocalTime().ToString("dd MMM, HH:mm"), PaperPalette.Normalize(p.Color),
             row.Conflict != null ? L.T("⚠ Конфликт") : rejected ? L.T("⚠ Правка отклонена") : "",
             row.Conflict != null, p.Favorite, onDesktop, stackName, p.Texture, p.Corners)
@@ -234,7 +236,11 @@ public sealed class ManagerViewModel : INotifyPropertyChanged
             else if (line.StartsWith("> ", StringComparison.Ordinal)) line = "│ " + line[2..];
             summary.Add(new PaperInline(line).Text);
         }
-        return string.Join('\n', summary);
+        // The entire body stays searchable. Keep virtualized previews cheap for single-line imports.
+        var excerpt = string.Join('\n', summary);
+        if (excerpt.Length <= 640) return excerpt;
+        var end = char.IsHighSurrogate(excerpt[639]) ? 639 : 640;
+        return excerpt[..end] + "…";
     }
 
     private sealed class CardCollection : ObservableCollection<NoteCard>

@@ -1,0 +1,131 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:paper="clr-namespace:PaperDesk.Desktop.Controls">
+  <!-- Pen drawings from the PaperDesk landing page, kept as vectors at all scales. -->
+  <Geometry x:Key="Pine">M.6-4C.2 12 1 32-.6 48M.6-1Q-4 9-9 13M1 0Q4 7 9 10M0 5C2 12 6 14 11 18M0 6C-2 14-7 17-11 20M-2 12Q-5 21-15 28Q-4 24 0 18M.5 14Q6 21 15 24Q4 22 1 19M0 21Q-5 28-17 36C-10 34-4 31 1 26M.3 22Q7 30 18 32Q8 31 2 28M0 29Q-7 38-20 42Q-8 39 1 35M2 32Q8 38 19 40M.5 35Q6 40 14 41</Geometry>
+  <Style x:Key="Pen" TargetType="Path">
+    <Setter Property="Stroke" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ContentControl}}"/>
+    <Setter Property="StrokeStartLineCap" Value="Round"/>
+    <Setter Property="StrokeEndLineCap" Value="Round"/>
+    <Setter Property="StrokeLineJoin" Value="Round"/>
+    <Setter Property="StrokeThickness" Value="2.6"/>
+  </Style>
+  <!-- The handle and page corner match the hit targets on a desktop sheet. -->
+  <Canvas x:Key="SmallSheet" Width="50" Height="50" x:Shared="False">
+    <Path Data="M5 1L46 2Q49 2 49 6L48 39L39 49L4 48Q1 48 1 44L2 5Q2 1 5 1Z"
+          Stroke="#3322212C" StrokeThickness="1.5" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ContentControl}}"/>
+    <Path Data="M38 48Q39 39 48 39" Fill="#73FFFFFF" Stroke="#6622212C"/>
+    <paper:InkIcon Kind="Grip" Width="10" Height="10" Canvas.Left="5" Canvas.Top="4" Foreground="#282635"/>
+    <Path Data="M9 19L31 18M9 25L38 24M9 31L24 30 M19 43L30 43"
+          Stroke="#AC282635" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+  </Canvas>
+  <Canvas x:Key="FromGrid" Width="126" Height="78" x:Shared="False">
+    <Path Data="M4 13H52V62H4Z M11 20H28V35H11Z M11 41H28V55H11Z M33 41H46V55H33Z"
+          Stroke="{DynamicResource MutedInk}" StrokeThickness="1.55" StrokeLineJoin="Round" Opacity=".86"/>
+    <Path Data="M34 20H47V35H34Z" Stroke="{DynamicResource Accent}" StrokeDashArray="2 2"/>
+    <ContentControl Canvas.Left="69" Canvas.Top="18" Content="{StaticResource SmallSheet}" Foreground="#FFEB83">
+      <ContentControl.RenderTransform><RotateTransform Angle="7" CenterX="25" CenterY="25"/></ContentControl.RenderTransform>
+    </ContentControl>
+    <Path Style="{StaticResource Pen}" Stroke="{DynamicResource Accent}" Data="M42 25Q69 -8 91 23 M79 21L92 24L94 10"/>
+  </Canvas>
+  <Canvas x:Key="OnStack" Width="126" Height="78" x:Shared="False">
+    <ContentControl Canvas.Left="62" Canvas.Top="20" Content="{StaticResource SmallSheet}" Foreground="#C5B6FB">
+      <ContentControl.RenderTransform><RotateTransform Angle="7" CenterX="25" CenterY="25"/></ContentControl.RenderTransform>
+    </ContentControl>
+    <ContentControl Canvas.Left="13" Canvas.Top="14" Content="{StaticResource SmallSheet}" Foreground="#FFEB83">
+      <ContentControl.RenderTransform><RotateTransform Angle="-8" CenterX="25" CenterY="25"/></ContentControl.RenderTransform>
+    </ContentControl>
+    <Ellipse Canvas.Left="13" Canvas.Top="15" Width="16" Height="16" StrokeThickness="2" Stroke="#2436CC"/>
+    <Path Style="{StaticResource Pen}" Stroke="{DynamicResource Accent}" Data="M30 13Q69 -13 84 26 M72 21L85 28L88 13"/>
+  </Canvas>
+  <Canvas x:Key="FromStack" Width="126" Height="78" x:Shared="False">
+    <ContentControl Canvas.Left="17" Canvas.Top="10" Content="{StaticResource SmallSheet}" Foreground="#C5B6FB"/>
+    <ContentControl Canvas.Left="29" Canvas.Top="13" Content="{StaticResource SmallSheet}" Foreground="#FFEB83">
+      <ContentControl.RenderTransform><RotateTransform Angle="-9" CenterX="25" CenterY="25"/></ContentControl.RenderTransform>
+    </ContentControl>
+    <Ellipse Canvas.Left="46" Canvas.Top="50" Width="22" Height="13" StrokeThickness="2" Stroke="#2436CC"/>
+    <Path Style="{StaticResource Pen}" Stroke="{DynamicResource Accent}" Data="M68 58Q102 70 112 31 M99 39L113 29L119 46"/>
+  </Canvas>
+  <Viewbox x:Key="Alps" x:Shared="False" Stretch="Uniform" IsHitTestVisible="False">
+    <Canvas Width="345" Height="112">
+      <Path Style="{StaticResource Pen}" StrokeThickness="2.6"
+            Data="M13 90Q36 76 48 73L81 49L90 41L101 47L113 41L138 60M107 74L138 52L145 42L158 37Q170 22 175 22L190 37L198 39L228 62M195 74Q202 71 215 61L235 45L244 48L254 42L264 50Q270 53 280 62L307 77M238 93L262 82L286 69L293 69L308 82M47 98Q73 83 92 81Q116 76 157 93M122 95Q166 82 189 82Q202 82 229 91"/>
+      <Path Style="{StaticResource Pen}" StrokeThickness="2.6"
+            Data="M143 45L153 47L162 41L168 50L178 41L183 50L189 46L199 52L201 41M76 56L89 52L93 59L104 53L115 54L120 49M223 58L236 56L238 61L251 54L256 59L262 53L271 56"/>
+      <Path Style="{StaticResource Pen}" StrokeThickness="2"
+            Data="M16 98Q59 88 107 99M206 100Q237 91 261 92Q289 93 316 98M56 104L87 103M223 105L259 102M287 101L329 103"/>
+      <Path Style="{StaticResource Pen}" StrokeThickness="1.45"
+            Data="M176 24L168 43M172 26L166 38M177 31L176 39L180 36L180 41M175 47L166 69M174 51L169 68M180 48L174 69M164 54L151 70M159 51L142 69M150 53L139 64M142 54L132 62M193 51L206 63M189 55L201 69M184 55L191 66M181 59L185 68M102 57L95 69M94 61L85 72M91 59L77 72M86 56L69 70M78 59L66 68M110 57L114 66M116 57L122 63M245 59L233 73M241 59L222 75M230 61L216 73M254 61L245 72M262 58L260 67M259 71L276 65M55 91L70 85M88 96L126 89M121 93L138 88M164 95L187 88M158 99L199 92M196 99L209 96M282 84L293 75"/>
+      <Path Style="{StaticResource Pen}" StrokeThickness="2.3"
+            Data="M80 27Q87 26 91 32Q93 25 103 23M114 14Q120 13 123 18Q126 12 133 12"/>
+      <Path Canvas.Left="40" Canvas.Top="43" Style="{StaticResource Pen}" Data="{StaticResource Pine}" RenderTransform="1.05,0,0,1.05,0,0"/>
+      <Path Canvas.Left="63" Canvas.Top="60" Style="{StaticResource Pen}" Data="{StaticResource Pine}" RenderTransform="0.67,0,0,0.67,0,0"/>
+      <Path Canvas.Left="309" Canvas.Top="39" Style="{StaticResource Pen}" Data="{StaticResource Pine}" RenderTransform="1.18,0,0,1.18,0,0"/>
+      <Path Canvas.Left="284" Canvas.Top="54" Style="{StaticResource Pen}" Data="{StaticResource Pine}" RenderTransform="0.82,0,0,0.82,0,0"/>
+    </Canvas>
+  </Viewbox>
+
+  <Viewbox x:Key="Flower" x:Shared="False" Stretch="Uniform" IsHitTestVisible="False">
+    <Canvas Width="132" Height="132">
+      <Path Stroke="#FFFFFD" StrokeThickness="5" StrokeLineJoin="Round" Data="M47 24C47 -2 82 -3 83 23C99 2 126 26 108 45C135 44 131 80 111 80C135 99 104 123 88 105C89 132 52 132 52 108C36 127 7 105 24 86C-2 86 -3 51 24 50C2 33 31 5 47 24Z">
+        <Path.Fill>
+          <LinearGradientBrush StartPoint=".25,.08" EndPoint=".95,1">
+            <GradientStop Color="#FF9352" Offset="0"/>
+            <GradientStop Color="#FF732E" Offset=".72"/>
+            <GradientStop Color="#FF9248" Offset="1"/>
+          </LinearGradientBrush>
+        </Path.Fill>
+      </Path>
+      <Ellipse Canvas.Left="49.7" Canvas.Top="45" Width="8.6" Height="20" Fill="#211E21"/>
+      <Ellipse Canvas.Left="73.8" Canvas.Top="44" Width="8.4" Height="20" Fill="#211E21"/>
+      <Path Data="M40 73C48 96 81 99 92 71M37 74L44 71M89 69L95 72" Stroke="#211E21"
+            StrokeThickness="4" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+    </Canvas>
+  </Viewbox>
+  <Viewbox x:Key="Scribble" x:Shared="False" Stretch="Fill" IsHitTestVisible="False">
+    <Canvas Width="174" Height="11">
+      <Path Fill="{DynamicResource Accent}" Data="M1 7Q46 -1 119 2Q184 4 172 6Q106 4 63 6Q41 7 3 10Q-1 10 1 7Z M63 8Q129 4 156 8L155 9Q105 7 63 9Z"/>
+    </Canvas>
+  </Viewbox>
+  <paper:PaperSurface x:Key="ExamplePaper" x:Shared="False" Width="234" Height="232" Fill="#FFEB83">
+    <Grid TextElement.FontFamily="{x:Static paper:PaperType.Caveat}" TextElement.Foreground="#22212C" TextElement.FontSize="22" TextElement.FontWeight="Bold" Margin="18,12,16,12">
+      <StackPanel>
+        <TextBlock Text="{paper:T Text='В горы!'}" FontSize="30" Margin="0,0,0,10"/>
+        <Grid Margin="0,0,0,4">
+          <Border HorizontalAlignment="Left" Width="15" Height="15" CornerRadius="3" BorderThickness="1.5" BorderBrush="#22212C"/>
+          <Path Stroke="#354AF0" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeThickness="2.3" Data="M1 13L7 18Q12 8 19 5"/>
+          <TextBlock Text="{paper:T Text='Снять домик'}" Margin="24,0,0,0" TextDecorations="Strikethrough"/>
+        </Grid>
+        <Grid Margin="0,0,0,4">
+          <Border HorizontalAlignment="Left" Width="15" Height="15" CornerRadius="3" BorderThickness="1.5" BorderBrush="#22212C"/>
+          <TextBlock Text="{paper:T Text='Взять камеру'}" Margin="24,0,0,0"/>
+        </Grid>
+        <Grid>
+          <Border HorizontalAlignment="Left" Width="15" Height="15" CornerRadius="3" BorderThickness="1.5" BorderBrush="#22212C"/>
+          <TextBlock Text="{paper:T Text='Купить перекус'}" Margin="24,0,0,0"/>
+        </Grid>
+      </StackPanel>
+      <ContentControl VerticalAlignment="Bottom" Margin="0,0,4,0" Content="{StaticResource Alps}" Foreground="#22212C"/>
+    </Grid>
+  </paper:PaperSurface>
+  <Viewbox x:Key="ExampleSheet" x:Shared="False" Stretch="Uniform" IsHitTestVisible="False">
+    <Grid Width="338" Height="314">
+      <Path Stroke="{DynamicResource Accent}" StrokeThickness="3.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+            Data="M20 20L37 35 M47 10L50 26 M7 51L25 53 M286 226L294 217L297 201L303 213L318 218L305 225L302 239L296 229Z"/>
+      <paper:PaperSurface Width="227" Height="225" Fill="#C7B6FA" RenderTransformOrigin=".5,.5" Margin="36,24,0,0">
+        <paper:PaperSurface.RenderTransform><RotateTransform Angle="9"/></paper:PaperSurface.RenderTransform>
+        <paper:PaperSurface.Effect><DropShadowEffect BlurRadius="15" ShadowDepth="6" Opacity=".17" Color="#372E29"/></paper:PaperSurface.Effect>
+      </paper:PaperSurface>
+      <ContentControl Content="{StaticResource ExamplePaper}" RenderTransformOrigin=".5,.5" Margin="0,0,20,7"
+                      HorizontalAlignment="Center" VerticalAlignment="Center">
+        <ContentControl.RenderTransform><RotateTransform Angle="-6.5"/></ContentControl.RenderTransform>
+        <ContentControl.Effect><DropShadowEffect BlurRadius="16" ShadowDepth="7" Opacity=".22" Color="#372E29"/></ContentControl.Effect>
+      </ContentControl>
+      <ContentControl Width="82" Height="82" Margin="0,0,42,19" VerticalAlignment="Bottom" HorizontalAlignment="Right"
+                      RenderTransformOrigin=".5,.5" Content="{StaticResource Flower}">
+        <ContentControl.RenderTransform><RotateTransform Angle="12"/></ContentControl.RenderTransform>
+        <ContentControl.Effect><DropShadowEffect BlurRadius="6" ShadowDepth="2" Opacity=".21"/></ContentControl.Effect>
+      </ContentControl>
+    </Grid>
+  </Viewbox>
+</ResourceDictionary>

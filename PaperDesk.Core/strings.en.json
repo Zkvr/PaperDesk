@@ -1,4 +1,18 @@
 {
+  "Блокнот": "Notebook",
+  "Вырезка": "Screen clip",
+  "Стопки на столе": "Desktop stacks",
+  "Файл": "File",
+  "Очистить поиск": "Clear search",
+  "С чего начнём?": "Where to start?",
+  "В горы!": "To the Alps!",
+  "Снять домик": "Book the cabin",
+  "Взять камеру": "Pack the camera",
+  "Купить перекус": "Grab snacks",
+  "Перетащите жёлтый листик на рабочий стол или откройте его здесь и отметьте пару дел.": "Drag the yellow note onto your desktop, or open it here and check off a few things.",
+  "Перетащите на рабочий стол или нажмите, чтобы открыть": "Drag to the desktop or click to open",
+  "Потяни меня!": "Drag me!",
+  "Вырезать часть экрана": "Clip part of the screen",
   "Пустые данные JSON": "Empty JSON data",
   "Спойлер": "Spoiler",
   "Сервер отклонил изменение заметки": "The server rejected the note edit",
@@ -413,5 +427,13 @@
   "Выделите фрагмент и отпустите мышь · Esc — отмена": "Drag to select, then release to save · Esc to cancel",
   "Открыть вырезку крупнее": "Open a larger view",
   "По размеру окна": "Fit to window",
-  "Один пиксель снимка на пиксель экрана": "Show at original pixel size"
+  "Один пиксель снимка на пиксель экрана": "Show at original pixel size",
+  "Яркие": "Bright",
+  "Пастельные": "Pastel",
+  "Закройте листик крестиком. Он останется здесь.": "Close a desktop note with the × button to keep it here.",
+  "Откройте заметку и нажмите на звезду рядом с её заголовком.": "Open a note and select the star above its title.",
+  "Выберите «В архив» в меню листика, чтобы отложить его на потом.": "Choose Archive from a note’s menu to set it aside for later.",
+  "Сюда попадают удалённые заметки. Их можно восстановить.": "You can restore deleted notes here.",
+  "Выйти из PaperDesk": "Quit PaperDesk",
+  "Не назначено": "Unassigned"
 }

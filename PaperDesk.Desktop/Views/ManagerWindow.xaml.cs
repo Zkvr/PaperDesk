@@ -11,9 +11,14 @@ namespace PaperDesk.Desktop.Views;
 
 public partial class ManagerWindow : Window
 {
+    public static readonly DependencyProperty CardSizeProperty = DependencyProperty.Register(nameof(CardSize),
+        typeof(Size), typeof(ManagerWindow), new PropertyMetadata(new Size(206, 218)));
+    public Size CardSize { get => (Size)GetValue(CardSizeProperty); private set => SetValue(CardSizeProperty, value); }
+
     private readonly DeskController desk;
     private readonly ManagerViewModel vm;
     private readonly DesktopCardDrag cardDrag;
+    internal WelcomeDrag SampleDrag { get; }
     private Guid? selected;
     private bool loading;
     private bool selecting, purging;
@@ -23,7 +28,9 @@ public partial class ManagerWindow : Window
     public ManagerWindow(DeskController controller)
     {
         desk = controller; vm = new(desk); InitializeComponent(); DataContext = vm;
+        WindowMaterial.FitToScreen(this);
         cardDrag = new DesktopCardDrag(this, Cards, desk, () => selecting);
+        SampleDrag = new WelcomeDrag(this, SampleSheet, WelcomePanel, desk, OpenNote);
         EditBody.ConnectTitle(EditTitle);
         EditBody.ConnectFormatMenu(FormatButton, EditorPaper);
         EditorPictures.ConnectDrop(EditorPaper, EditBody);
@@ -35,8 +42,39 @@ public partial class ManagerWindow : Window
         Refresh();
         Loaded += (_, _) => WindowMaterial.Reveal(Workspace, desk.Settings.Animations);
         IsVisibleChanged += (_, _) => { if (!IsVisible) StopMotion(); };
-        StateChanged += (_, _) => RootFrame.CornerRadius = new CornerRadius(WindowState == WindowState.Maximized ? 0 : 14);
-        SizeChanged += (_, _) => UpdateEditorWidth();
+        StateChanged += (_, _) =>
+        {
+            var maximized = WindowState == WindowState.Maximized;
+            RootFrame.CornerRadius = new CornerRadius(maximized ? 0 : 14);
+            MaximizeButton.Content = maximized ? "\uE923" : "\uE922";
+        };
+        BoardHeader.SizeChanged += (_, _) =>
+        {
+            // Keep the search and navigation fixed while the preview narrows the board.
+            var compact = BoardHeader.ActualWidth < 515;
+            SelectButton.Tag = BoardHeader.ActualWidth is < 346 or >= 515 and < 590 ? "icon" : "full";
+            Grid.SetRow(BoardTools, compact ? 1 : 0);
+            BoardTools.HorizontalAlignment = compact ? HorizontalAlignment.Left : HorizontalAlignment.Right;
+            BoardTools.Margin = compact ? new Thickness(-5, 10, 0, 0) : default;
+        };
+        Cards.SizeChanged += (_, _) => CardSize = new Size(Cards.ActualWidth < 430 ? 160 : 206, 218);
+        SizeChanged += (_, _) =>
+        {
+            var narrow = ActualWidth < 950;
+            DragHint.Visibility = ActualHeight < 560 ? Visibility.Collapsed : Visibility.Visible;
+            RailColumn.Width = new GridLength(narrow ? 82 : 218);
+            Rail.Tag = narrow ? "compact" : "normal";
+            DockPanel.SetDock(UpdateButton, narrow ? Dock.Top : Dock.Right);
+            UpdateEditorWidth();
+            var mini = ActualHeight < 568;
+            NavSections.Tag = mini ? "mini" : ActualHeight < 676 ? "short" : "normal";
+            BrandRow.Height = new GridLength(mini ? 63 : 76);
+            CreationTools.Margin = mini ? new Thickness(14, 0, 14, 4) : new Thickness(14, 4, 14, 14);
+            NewNoteButton.Height = mini ? 42 : 50;
+            CaptureButton.Height = mini ? 31 : 39;
+            RailFoot.Margin = mini ? new Thickness(12, 3, 12, 5) : new Thickness(12, 10, 12, 13);
+            UpdateArtwork();
+        };
         PreviewKeyDown += ManagerKeyDown;
     }
     private void Refresh() => Refresh(filterOnly: false);
@@ -58,12 +96,28 @@ public partial class ManagerWindow : Window
         ProjectsButton.Visibility = desk.Settings.StackedNotes ? Visibility.Visible : Visibility.Collapsed;
         DesktopStacksButton.Visibility = vm.HasDesktopStacks ? Visibility.Visible : Visibility.Collapsed;
         ConflictsSection.Visibility = vm.HasConflicts ? Visibility.Visible : Visibility.Collapsed;
-        EmptyState.Visibility = vm.Notes.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        WelcomePanel.Visibility = desk.Settings.WelcomePending && vm.AllCount + vm.ArchiveCount + vm.TrashCount == 0
-            ? Visibility.Visible : Visibility.Collapsed;
+        var welcome = desk.Settings.WelcomePending && vm.Filter == "all" && string.IsNullOrWhiteSpace(vm.Search) &&
+            vm.AllCount + vm.ArchiveCount + vm.TrashCount == 0;
+        EmptyState.Visibility = !welcome && vm.Notes.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        WelcomePanel.Visibility = welcome ? Visibility.Visible : Visibility.Collapsed;
+        BoardHeader.Visibility = welcome ? Visibility.Collapsed : Visibility.Visible;
+        UpdateArtwork();
+        BoardTools.Visibility = vm.Notes.Count == 0 && !selecting ? Visibility.Collapsed : Visibility.Visible;
+        Cards.Visibility = vm.Notes.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        CaptureButton.ToolTip = string.IsNullOrWhiteSpace(desk.Settings.ClipHotkey) ? L.T("Вырезать часть экрана")
+            : L.T("Вырезать часть экрана") + " · " + desk.Settings.ClipHotkey;
         EmptyTitle.Text = !string.IsNullOrWhiteSpace(vm.Search) ? L.T("Ничего не найдено") : vm.Filter == "all" ? L.T("Пока нет заметок") : L.T("Здесь пока пусто");
         EmptyHint.Text = !string.IsNullOrWhiteSpace(vm.Search) ? L.T("Измените запрос или выберите другой раздел.")
-            : vm.Filter == "all" ? L.T("Нажмите «Новый листик», чтобы начать.") : L.T("Заметки появятся здесь, когда вы добавите их в этот раздел.");
+            : vm.Filter switch
+            {
+                "all" => L.T("Нажмите «Новый листик», чтобы начать."),
+                "visible" => L.T("Перетащите карточку из менеджера на рабочий стол."),
+                "hidden" => L.T("Закройте листик крестиком. Он останется здесь."),
+                "favorite" => L.T("Откройте заметку и нажмите на звезду рядом с её заголовком."),
+                "archive" => L.T("Выберите «В архив» в меню листика, чтобы отложить его на потом."),
+                "trash" => L.T("Сюда попадают удалённые заметки. Их можно восстановить."),
+                _ => L.T("Заметки появятся здесь, когда вы добавите их в этот раздел.")
+            };
         loading = false;
         UpdateSelection();
     }
@@ -90,7 +144,7 @@ public partial class ManagerWindow : Window
             EditorPaper.ApplyShadow(editorShadow, placement.Shadow);
             EditorColorDot.Fill = EditorPaper.Fill;
             AppearanceButton.Visibility = row.Note.DeletedAt == null ? Visibility.Visible : Visibility.Collapsed;
-            EditBody.FontFamily = new FontFamily(placement.Font);
+            EditBody.FontFamily = PaperType.Face(placement.Font);
             EditBody.FontSize = Math.Clamp(placement.FontSize, 12, 32);
             EditBody.QueueWebSync();
             var active = row.Note.ArchivedAt == null && row.Note.DeletedAt == null;
@@ -100,8 +154,9 @@ public partial class ManagerWindow : Window
             if (onDesktop && desk.Settings.StackedNotes && placement.StackId is Guid group)
                 PreviewState.Text = desk.StackName(group);
             PreviewState.ToolTip = PreviewState.Text;
-            FavoriteButton.Content = placement.Favorite ? "★" : "☆";
+            FavoriteGlyph.Filled = placement.Favorite;
             FavoriteButton.ToolTip = placement.Favorite ? L.T("Убрать из избранного") : L.T("В избранное");
+            System.Windows.Automation.AutomationProperties.SetName(FavoriteButton, (string)FavoriteButton.ToolTip);
             ShowButton.Content = onDesktop ? L.T("Перейти к листику") : L.T("Показать на столе");
             ShowButton.Visibility = FavoriteButton.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
             MoreButton.Visibility = Visibility.Visible;
@@ -191,8 +246,14 @@ public partial class ManagerWindow : Window
     }
     private void FormatClick(object sender, RoutedEventArgs e) => EditBody.OpenFormatMenu();
     private void UpdateEditorWidth() => UpdateEditorWidth(selected.HasValue);
-    private void UpdateEditorWidth(bool open) =>
-        EditorColumn.Width = new GridLength(open ? Math.Clamp((ActualWidth - 188) * .44, 335, 570) : 0);
+    private void UpdateArtwork() => SidebarArt.Visibility =
+        WelcomePanel.Visibility == Visibility.Visible || ActualHeight < 700 || ActualWidth < 950
+            ? Visibility.Collapsed : Visibility.Visible;
+    private void UpdateEditorWidth(bool open)
+    {
+        EditorPanel.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+        EditorColumn.Width = new GridLength(open ? Math.Clamp((ActualWidth - RailColumn.Width.Value) * .42, 334, 570) : 0);
+    }
 
     private void ManagerKeyDown(object sender, KeyEventArgs e)
     {
@@ -263,11 +324,15 @@ public partial class ManagerWindow : Window
     private void SetView(bool list)
     {
         Cards.Tag = list ? "list" : "grid";
+        Cards.ItemTemplate = (DataTemplate)Resources[list ? "ListCard" : "SheetCard"];
         Cards.ItemsPanel = (ItemsPanelTemplate)Resources[list ? "ListPanel" : "GridPanel"];
         // Existing group presenters otherwise keep their old panel until the next filter change.
         if (Cards.GroupStyle.Count != 0) Cards.Items.Refresh();
         GridViewButton.SetResourceReference(ForegroundProperty, list ? "MutedInk" : "Accent");
         ListViewButton.SetResourceReference(ForegroundProperty, list ? "Accent" : "MutedInk");
+        var current = list ? ListViewButton : GridViewButton;
+        current.SetResourceReference(BackgroundProperty, "AccentTint");
+        (list ? GridViewButton : ListViewButton).ClearValue(BackgroundProperty);
     }
 
     private void UpdateGrouping()
@@ -289,7 +354,20 @@ public partial class ManagerWindow : Window
     private void MinimizeClick(object sender, RoutedEventArgs e) => SystemCommands.MinimizeWindow(this);
     private void MaximizeClick(object sender, RoutedEventArgs e) { if (WindowState == WindowState.Maximized) SystemCommands.RestoreWindow(this); else SystemCommands.MaximizeWindow(this); }
     private void CloseClick(object sender, RoutedEventArgs e) => Close();
-    private void SearchChanged(object sender, TextChangedEventArgs e) { if (vm != null) { vm.Search = SearchBox.Text; Refresh(filterOnly: true); } }
+    private void SearchChanged(object sender, TextChangedEventArgs e)
+    {
+        if (vm == null || Cards == null) return;
+        vm.Search = SearchBox.Text;
+        SearchKey.Visibility = SearchHint.Visibility = vm.Search.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        ClearSearchButton.Visibility = vm.Search.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        Refresh(filterOnly: true);
+    }
+    private void ClearSearchClick(object sender, RoutedEventArgs e)
+    {
+        SearchBox.Clear();
+        SearchBox.Focus();
+    }
+    private void CaptureClick(object sender, RoutedEventArgs e) => desk.CaptureScreenClip();
     internal void FocusSearch() { SearchBox.Focus(); SearchBox.SelectAll(); }
     private void SearchKeyDown(object sender, KeyEventArgs e)
     {
@@ -330,7 +408,7 @@ public partial class ManagerWindow : Window
     }
     private void ExampleClick(object sender, RoutedEventArgs e)
     {
-        if (desk.CreateWelcomeExample() is Guid id) OpenNote(id);
+        if (SampleDrag.CreateExample() is Guid id) OpenNote(id);
     }
     private void DismissWelcomeClick(object sender, RoutedEventArgs e)
     {
@@ -374,17 +452,19 @@ public partial class ManagerWindow : Window
 
     internal void StopMotion()
     {
+        SampleDrag.Cancel();
         Workspace.BeginAnimation(OpacityProperty, null);
         EditorCrumple.FinishNow();
     }
     private void RestoreClick(object sender, RoutedEventArgs e) { if (selected.HasValue) desk.ChangeState(selected.Value, "restore"); }
     private void FileMenuClick(object sender, RoutedEventArgs e)
     {
-        var actions = new List<(string, RoutedEventHandler)>
+        var actions = new List<(string, string?, RoutedEventHandler)>
         {
-            (L.T("Вырезать фрагмент…"), (_, _) => desk.CaptureScreenClip()),
-            (L.T("Импортировать заметки…"), ImportClick), (L.T("Экспортировать копию…"), ExportClick),
-            (L.T("Восстановить резервную копию…"), RestoreBackupClick)
+            (L.T("Вырезать фрагмент…"), "Clip", (_, _) => desk.CaptureScreenClip()),
+            (L.T("Импортировать заметки…"), "Import", ImportClick), (L.T("Экспортировать копию…"), "Export", ExportClick),
+            (L.T("Восстановить резервную копию…"), "Undo", RestoreBackupClick),
+            (L.T("Выйти из PaperDesk"), "Exit", (_, _) => desk.Exit())
         };
         OpenMenu((Button)sender, actions);
     }
@@ -393,20 +473,20 @@ public partial class ManagerWindow : Window
         var store = desk.Store;
         if (selected is not Guid id || store.Find(id)?.Note is not { } note) return;
         var button = (Button)sender;
-        var actions = new List<(string, RoutedEventHandler)>();
+        var actions = new List<(string, string?, RoutedEventHandler)>();
         if (note.DeletedAt != null)
         {
-            actions.Add((L.T("Удалить навсегда"), PurgeClick));
+            actions.Add((L.T("Удалить навсегда"), "Trash", PurgeClick));
             OpenMenu(button, actions);
             return;
         }
-        actions.Add((L.T("Дублировать заметку"), (_, _) =>
+        actions.Add((L.T("Дублировать заметку"), "Copy", (_, _) =>
         {
             if (!ReferenceEquals(store, desk.Store)) return;
             desk.FlushWindows();
             if (store.Duplicate(id) is Guid copy) OpenNote(copy);
         }));
-        actions.Add((L.T("Размер текста…"), (_, _) =>
+        actions.Add((L.T("Размер текста…"), "Type", (_, _) =>
         {
             if (ReferenceEquals(store, desk.Store)) OpenTextSize(button, id);
         }));
@@ -415,20 +495,20 @@ public partial class ManagerWindow : Window
             var placement = desk.Store.GetPlacement(id);
             if (desk.Settings.StackedNotes)
             {
-                actions.Add((L.T("В стопку…"), (_, _) =>
+                actions.Add((L.T("В стопку…"), "Stack", (_, _) =>
                 {
                     if (ReferenceEquals(store, desk.Store)) StackMenu.Assign(desk, button, [id]);
                 }));
                 if (placement.StackId.HasValue)
-                    actions.Add((L.T("Извлечь из стопки"), (_, _) =>
+                    actions.Add((L.T("Извлечь из стопки"), "Extract", (_, _) =>
                     {
                         if (ReferenceEquals(store, desk.Store)) desk.ExtractFromStack([id]);
                     }));
             }
-            if (placement.Visible) actions.Add((L.T("Скрыть со стола"), HideClick));
-            actions.Add((L.T("В архив"), ArchiveClick));
+            if (placement.Visible) actions.Add((L.T("Скрыть со стола"), "Hidden", HideClick));
+            actions.Add((L.T("В архив"), "Archive", ArchiveClick));
         }
-        actions.Add((L.T("В корзину"), TrashClick));
+        actions.Add((L.T("В корзину"), "Trash", TrashClick));
         OpenMenu(button, actions);
     }
 
@@ -445,21 +525,25 @@ public partial class ManagerWindow : Window
     {
         var store = desk.Store;
         var current = store.GetPlacement(id).FontSize;
-        var sizes = new[] { 12, 14, 17, 20, 24, 28, 32 };
+        var sizes = new double[] { 12, 14, 17, 20, 24, 28, 32 }.Append(current).Distinct().Order();
         OpenMenu(button, sizes.Select(size =>
-            ((current == size ? "✓  " : "") + size.ToString(), (RoutedEventHandler)((_, _) =>
+            ((current == size ? "✓  " : "") + size.ToString("0.#"), (string?)null, (RoutedEventHandler)((_, _) =>
             {
                 if (!ReferenceEquals(store, desk.Store) || store.Find(id) == null) return;
                 store.SavePlacement(store.GetPlacement(id) with { FontSize = size });
                 LoadEditor();
             }))));
     }
-    private static void OpenMenu(Button button, IEnumerable<(string Label, RoutedEventHandler Handler)> actions)
+    private static void OpenMenu(Button button, IEnumerable<(string Label, string? Icon, RoutedEventHandler Handler)> actions)
     {
         var menu = new ContextMenu { PlacementTarget = button, Placement = PlacementMode.Bottom };
-        foreach (var (label, handler) in actions)
+        foreach (var (label, icon, handler) in actions)
         {
+            if (icon is "Exit" or "Trash" && menu.Items.Count > 0) menu.Items.Add(new Separator());
             var item = new MenuItem { Header = label };
+            if (icon != null) item.Icon = new InkIcon { Kind = icon, Width = 16, Height = 16 };
+            if (icon == "Trash") item.SetResourceReference(ForegroundProperty, "WarningInk");
+            if (icon == "Exit") System.Windows.Automation.AutomationProperties.SetAutomationId(item, "ExitPaperDesk");
             item.Click += handler;
             menu.Items.Add(item);
         }

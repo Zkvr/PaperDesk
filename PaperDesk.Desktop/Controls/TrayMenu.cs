@@ -22,7 +22,7 @@ internal sealed class TrayMenu : Forms.ContextMenuStrip
             Renderer = new Forms.ToolStripSystemRenderer();
             return;
         }
-        ForeColor = Drawing.Color.FromArgb(242, 239, 232);
+        ForeColor = theme.Light ? Drawing.Color.FromArgb(26, 27, 32) : Drawing.Color.FromArgb(242, 239, 232);
         BackColor = Convert(theme.Shell);
         Renderer = new Forms.ToolStripProfessionalRenderer(new Colors(theme)) { RoundedEdges = true };
     }
@@ -30,7 +30,7 @@ internal sealed class TrayMenu : Forms.ContextMenuStrip
     private sealed class Colors(DeskTheme theme) : Forms.ProfessionalColorTable
     {
         private readonly Drawing.Color surface = Convert(theme.Shell);
-        private readonly Drawing.Color border = Convert(theme.Panel);
+        private readonly Drawing.Color border = theme.Light ? Drawing.Color.FromArgb(220, 222, 234) : Convert(theme.Panel);
         public override Drawing.Color ToolStripDropDownBackground => surface;
         public override Drawing.Color MenuBorder => border;
         public override Drawing.Color MenuItemSelected => border;

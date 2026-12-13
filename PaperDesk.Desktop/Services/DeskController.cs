@@ -82,7 +82,9 @@ public sealed partial class DeskController : IDisposable
         var settingsPath = Path.Combine(root, "settings.json");
         var newProfile = !File.Exists(settingsPath) && !Directory.Exists(Path.Combine(root, "profiles"));
         var saved = File.Exists(settingsPath) ? File.ReadAllText(settingsPath) : null;
-        Settings = saved is null ? new Settings() : Json.Read<Settings>(saved);
+        // Keep the historical default for profiles that predate a saved theme.
+        Settings = newProfile ? new Settings { Theme = "notebook" }
+            : saved is null ? new Settings() : Json.Read<Settings>(saved);
         var (profile, owner) = OfflineProfile.Resolve(root, saved, Settings.LocalProfile);
         Settings = Settings with { LocalProfile = owner == Guid.Empty ? null : profile };
         UseNativeEditor = Settings.NativeEditor;
@@ -236,15 +238,17 @@ public sealed partial class DeskController : IDisposable
         Settings = Settings with { WelcomePending = false };
         SaveSettings();
     }
-    internal Guid? CreateWelcomeExample()
+    internal Guid? CreateWelcomeExample(byte[] illustration)
     {
         if (!Settings.WelcomePending) return null;
         var note = new Note
         {
-            Title = L.T("Первый листик"),
-            Body = L.T("- [ ] Отметьте этот пункт\n- [ ] Покажите листик на рабочем столе\n- [ ] Перетащите за верхнюю ручку на другой листик, чтобы собрать стопку\n\nПотяните нижнюю ручку, чтобы отделить листик. Эту заметку можно изменить или отправить в корзину.")
+            Title = L.T("В горы!"),
+            Body = "- [x] " + L.T("Снять домик") + "\n- [ ] " + L.T("Взять камеру") + "\n- [ ] " + L.T("Купить перекус")
         };
         Store.Save(note);
+        Store.SavePlacement(new Placement { NoteId = note.Id, StackId = null, Font = "Caveat", FontSize = 23 });
+        Store.AddImages(note.Id, [illustration], new NoteImageLayout(.08, .1, .84, ImageTextMode.Inline, 3));
         DismissWelcome();
         return note.Id;
     }

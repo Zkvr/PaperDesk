@@ -92,14 +92,28 @@ internal sealed class DesktopCardDrag
         if (preview == null)
         {
             preview = CreatePreview(desk, card.Id);
-            var startTransform = PresentationSource.FromVisual(owner)?.CompositionTarget?.TransformFromDevice ?? Matrix.Identity;
-            var start = StickyLayout.DesktopDropBounds(new Point(point.X, point.Y), startTransform, new Size(preview.Width, preview.Height), grip);
-            preview.Left = start.Left;
-            preview.Top = start.Top;
-            preview.Show();
+            ShowPreview(preview, owner, point, grip);
         }
 
         if (preview == null || card == null) return; // Showing a window may reenter a cancellation handler.
+        MovePreview(preview, point, grip);
+        Highlight(desk.FindCardDropTarget(card.Id, point));
+        var allowed = dropTarget != null || DesktopLayer.IsDesktopAt(point);
+        if (allowed != canDrop) { canDrop = allowed; Mouse.UpdateCursor(); }
+        e.Handled = true;
+    }
+
+    internal static void ShowPreview(Window preview, Window owner, Native.CursorPoint point, Point grip)
+    {
+        var startTransform = PresentationSource.FromVisual(owner)?.CompositionTarget?.TransformFromDevice ?? Matrix.Identity;
+        var start = StickyLayout.DesktopDropBounds(new Point(point.X, point.Y), startTransform, new Size(preview.Width, preview.Height), grip);
+        preview.Left = start.Left;
+        preview.Top = start.Top;
+        preview.Show();
+    }
+
+    internal static void MovePreview(Window preview, Native.CursorPoint point, Point grip)
+    {
         var source = PresentationSource.FromVisual(preview);
         var composition = source?.CompositionTarget;
         if (composition == null) return;
@@ -111,14 +125,11 @@ internal sealed class DesktopCardDrag
         var y = (int)Math.Round(pixel.Y);
         if (!Native.GetWindowRect(handle, out var current) || current.Left != x || current.Top != y)
             Native.MoveWithoutActivate(handle, x, y);
-        Highlight(desk.FindCardDropTarget(card.Id, point));
-        var allowed = dropTarget != null || DesktopLayer.IsDesktopAt(point);
-        if (allowed != canDrop) { canDrop = allowed; Mouse.UpdateCursor(); }
-        e.Handled = true;
     }
 
     private void Finish(object sender, MouseButtonEventArgs e)
     {
+        if (card == null) return;
         if (preview == null) { Cancel(); return; }
         e.Handled = true;
         var note = card;
@@ -144,6 +155,7 @@ internal sealed class DesktopCardDrag
 
     internal void Cancel()
     {
+        if (card == null && preview == null) return;
         Highlight(null);
         var ghost = preview;
         preview = null;

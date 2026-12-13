@@ -1,6 +1,7 @@
 using System.Windows.Automation;
 using System.Windows.Input;
 using System.Windows.Shell;
+using PaperDesk.Desktop.Controls;
 
 namespace PaperDesk.Desktop.Views;
 
@@ -13,8 +14,9 @@ internal class UtilityWindow : Window
         Owner = owner;
         Width = width;
         Height = height;
-        MinWidth = 440;
+        MinWidth = 450;
         MinHeight = 315;
+        WindowMaterial.FitToScreen(this);
         WindowStyle = WindowStyle.None;
         ShowInTaskbar = owner == null;
         WindowStartupLocation = owner == null ? WindowStartupLocation.CenterScreen : WindowStartupLocation.CenterOwner;
@@ -33,15 +35,21 @@ internal class UtilityWindow : Window
         close.Click += (_, _) => Close();
         DockPanel.SetDock(close, Dock.Right);
         titleBar.Children.Add(close);
-        var heading = new TextBlock { Text = title, VerticalAlignment = VerticalAlignment.Center, FontSize = 13, Margin = new Thickness(10, 0, 0, 0) };
-        heading.SetResourceReference(TextBlock.ForegroundProperty, "MutedInk");
+        var heading = new TextBlock { Text = title, VerticalAlignment = VerticalAlignment.Center, FontSize = 15, FontWeight = FontWeights.SemiBold, Margin = new Thickness(9, 0, 0, 0) };
+        heading.SetResourceReference(TextBlock.ForegroundProperty, "Ink");
+        titleBar.Children.Add(new Image
+        {
+            Width = 27, Height = 27, Margin = new Thickness(6, 0, 0, 0),
+            Source = new System.Windows.Media.Imaging.BitmapImage(new Uri("pack://application:,,,/PaperDesk;component/Assets/mark.png"))
+        });
         titleBar.MouseLeftButtonDown += (_, e) => { if (e.LeftButton == MouseButtonState.Pressed) DragMove(); };
         titleBar.Children.Add(heading);
         DockPanel.SetDock(titleBar, Dock.Top);
         layout.Children.Add(titleBar);
         Body = new DockPanel();
         layout.Children.Add(Body);
-        var frame = new Border { BorderThickness = new Thickness(1), BorderBrush = new SolidColorBrush(Color.FromArgb(48, 255, 255, 255)), Child = layout };
+        var frame = new Border { BorderThickness = new Thickness(1), Child = layout };
+        frame.SetResourceReference(Border.BorderBrushProperty, "Edge");
         Content = frame;
         PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) { e.Handled = true; Close(); } };
     }
@@ -50,11 +58,12 @@ internal class UtilityWindow : Window
 
     protected void AddSections(params (string Label, Panel Page)[] pages)
     {
-        var rail = new StackPanel { Width = 147, Margin = new Thickness(0, 1, 0, 0) };
+        var rail = new StackPanel();
         var scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = pages[0].Page };
-        var surface = new Border { CornerRadius = new CornerRadius(10), Padding = new Thickness(18, 16, 12, 16), Child = scroll };
+        var surface = new Border { CornerRadius = new CornerRadius(16), BorderThickness = new Thickness(1), Padding = new Thickness(18, 16, 12, 16), Child = scroll };
         surface.SetResourceReference(Border.BackgroundProperty, "DeskPanel");
-        var pane = new DockPanel { Margin = new Thickness(18, 6, 18, 16) };
+        surface.SetResourceReference(Border.BorderBrushProperty, "Hairline");
+        var pane = new DockPanel { Margin = new Thickness(14, 10, 16, 16) };
         DockPanel.SetDock(rail, Dock.Left);
         pane.Children.Add(rail);
         pane.Children.Add(surface);
@@ -68,6 +77,22 @@ internal class UtilityWindow : Window
                 scroll.ScrollToTop();
             };
             rail.Children.Add(tab);
+        }
+        AdaptNavigation(Width);
+        SizeChanged += (_, e) => { if (e.WidthChanged) AdaptNavigation(e.NewSize.Width); };
+
+        void AdaptNavigation(double width)
+        {
+            var compact = width < 615;
+            DockPanel.SetDock(rail, compact ? Dock.Top : Dock.Left);
+            rail.Orientation = compact ? Orientation.Horizontal : Orientation.Vertical;
+            rail.Width = compact ? double.NaN : 162;
+            rail.Margin = compact ? new Thickness(0, 0, 0, 7) : new Thickness(0, 1, 14, 0);
+            foreach (RadioButton tab in rail.Children)
+            {
+                tab.FontSize = compact ? 12 : 14;
+                tab.Padding = compact ? new Thickness(10, 7, 10, 7) : new Thickness(12, 10, 12, 10);
+            }
         }
     }
 

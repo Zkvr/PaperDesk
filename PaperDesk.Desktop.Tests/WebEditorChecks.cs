@@ -92,6 +92,44 @@ static class WebEditorChecks
         return RunOnDispatcher(() => CheckLifetime(folder, cycles));
     }
 
+    public static int CheckPaperType(string folder) => RunOnDispatcher(async () =>
+    {
+        using var desk = new DeskController(Path.Combine(folder, Guid.NewGuid().ToString("N")));
+        var manager = new ManagerWindow(desk) { Width = 1220, Height = 800, ShowActivated = false };
+        var body = (NoteBodyEditor)manager.FindName("EditBody");
+        body.EnableWebEditor(desk, () => { }, manager.FocusSearch);
+        manager.Show();
+        try
+        {
+            ((Button)manager.FindName("WelcomeExampleButton")).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            var note = desk.Store.All().Single().Note;
+            var host = await Browser(body);
+            await Until(async () => await Eval(host, "document.querySelectorAll('.tiptap input[type=checkbox]').length") == "3",
+                "The example must render as a real checklist in WebView2");
+            await Until(async () => await Eval(host, "document.querySelector('.tiptap img')?.naturalWidth") == "1035",
+                "The embedded ink illustration must load in the editor");
+            foreach (var family in new[] { "Caveat", "Onest" })
+            {
+                if (family == "Onest")
+                    desk.Store.SavePlacement(desk.Store.GetPlacement(note.Id) with { Font = family, FontSize = 17 });
+                await Until(async () => await Eval(host, $$"""
+                    getComputedStyle(document.querySelector('.tiptap')).fontFamily.startsWith('{{family}}')
+                    && [...document.fonts].some(f => f.family === '{{family}}' && f.status === 'loaded')
+                    """) == "true", $"The offline editor must actually load {family}");
+                using var output = File.Create(Path.Combine(folder, family + ".png"));
+                await host.CoreWebView2.CapturePreviewAsync(Microsoft.Web.WebView2.Core.CoreWebView2CapturePreviewImageFormat.Png, output);
+                Console.WriteLine($"PASS offline WebView2 loaded {family} for the first-run checklist");
+            }
+            await Eval(host, "document.querySelectorAll('.tiptap input[type=checkbox]')[1].click()");
+            await Until(() => Task.FromResult(Checklist.Read(desk.Store.Find(note.Id)!.Note.Body).Count(task => task.IsChecked) == 2),
+                "A click on a sample task must reach SQLite");
+            Require(desk.Store.GetPlacement(note.Id).Font == "Onest", "Editing must preserve typography");
+            Require(desk.Store.ImageLayouts(note.Id).Count == 1, "Checking a task must keep the picture.");
+            Console.WriteLine("PASS the sample remains editable through a typeface change");
+        }
+        finally { manager.Close(); }
+    });
+
     private static int RunOnDispatcher(Func<Task> test)
     {
         var frame = new DispatcherFrame();

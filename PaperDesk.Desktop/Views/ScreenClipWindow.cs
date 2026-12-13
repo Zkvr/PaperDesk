@@ -17,14 +17,18 @@ internal sealed class ScreenClipWindow : Window
     private readonly Drawing.Rectangle workArea;
     private readonly Canvas canvas = new();
     private readonly System.Windows.Shapes.Path shade = new() { Fill = new SolidColorBrush(Color.FromArgb(126, 15, 17, 22)), IsHitTestVisible = false };
-    private readonly Rectangle outline = new() { Stroke = Brushes.Wheat, StrokeThickness = 2, IsHitTestVisible = false };
+    private readonly Rectangle outline = new() { Stroke = PaperPalette.Brush(PaperPalette.Colors[0].Color), StrokeThickness = 2, IsHitTestVisible = false };
     private readonly Rectangle cut = new()
     {
-        Fill = new SolidColorBrush(Color.FromArgb(120, 18, 19, 23)), Stroke = Brushes.Wheat,
+        Fill = new SolidColorBrush(Color.FromArgb(120, 18, 19, 23)), Stroke = PaperPalette.Brush(PaperPalette.Colors[0].Color),
         StrokeThickness = 1, StrokeDashArray = new DoubleCollection([4, 3]), IsHitTestVisible = false, Visibility = Visibility.Collapsed
     };
-    private readonly TextBlock hint = new() { Foreground = Brushes.White, FontSize = 14, TextWrapping = TextWrapping.Wrap };
-    private readonly PaperSurface paper = new() { ClipContentToPaper = true, Fill = Brushes.Wheat, Corners = "round" };
+    private readonly TextBlock hint = new()
+    {
+        Foreground = Brushes.White, FontFamily = PaperType.Onest, FontWeight = FontWeights.Medium,
+        FontSize = 14, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center
+    };
+    private readonly PaperSurface paper = new() { ClipContentToPaper = true, Fill = PaperPalette.Brush(PaperPalette.Ivory), Corners = "round" };
     private readonly BentPaperView bent = new();
     private readonly Grid preview = new() { Visibility = Visibility.Collapsed, IsHitTestVisible = false };
     private readonly PaperDragResponse motion;
@@ -71,10 +75,17 @@ internal sealed class ScreenClipWindow : Window
         preview.Children.Add(paper);
         preview.Children.Add(bent);
         canvas.Children.Add(preview);
+        var instruction = new DockPanel();
+        instruction.Children.Add(new InkIcon
+        {
+            Kind = "Clip", Width = 19, Height = 19, Margin = new Thickness(0, 0, 10, 0),
+            Foreground = PaperPalette.Brush(PaperPalette.Colors[0].Color)
+        });
+        instruction.Children.Add(hint);
         caption = new Border
         {
-            Child = hint, Background = new SolidColorBrush(Color.FromRgb(33, 35, 41)),
-            CornerRadius = new CornerRadius(8), Padding = new Thickness(14, 9, 14, 9),
+            Child = instruction, Background = new SolidColorBrush(Color.FromRgb(26, 27, 32)),
+            CornerRadius = new CornerRadius(22), Padding = new Thickness(18, 12, 18, 12),
             Margin = new Thickness(16), HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Top, IsHitTestVisible = false
         };

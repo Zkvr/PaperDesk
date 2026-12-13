@@ -48,7 +48,7 @@ public sealed partial class NoteBodyEditor : UserControl
     public NoteBodyEditor()
     {
         Focusable = true;
-        Foreground = PaperPalette.Brush("#302D29");
+        Foreground = PaperPalette.Brush(PaperPalette.Ink);
         Resources["ScrollThumbBrush"] = new SolidColorBrush(Color.FromArgb(100,109,96,70));
         editor = new TextBox
         {
@@ -572,6 +572,8 @@ public sealed partial class NoteBodyEditor : UserControl
         SetValue(IsEditingPropertyKey, true);
         IsEditingChanged?.Invoke(this, EventArgs.Empty);
         SwapCaption(caption, field);
+        // Focus and the first composition may arrive before Loaded. Attach the RichTextBox undo manager now.
+        field.ApplyTemplate();
         field.TextChanged += (_, _) =>
         {
             if (blockEditor != field || writingBlock || blockPiece is not { } current) return;
@@ -768,7 +770,7 @@ public sealed partial class NoteBodyEditor : UserControl
                 row.Children.Add(caption);
                 if (task != null && taskLabels != null)
                 {
-                    caption.Opacity = task.IsChecked ? .72 : 1;
+                    ShowCompletion(caption, task.IsChecked);
                     taskLabels.Add(caption);
                     if (offset == 0) row.Children.Add(CreateCheck(task, glyphSize, taskLabels));
                 }
@@ -906,6 +908,12 @@ public sealed partial class NoteBodyEditor : UserControl
         return separator;
     }
 
+    private static void ShowCompletion(TextBlock label, bool done)
+    {
+        label.Opacity = done ? .8 : 1;
+        label.TextDecorations = done ? TextDecorations.Strikethrough : null;
+    }
+
     private CheckBox CreateCheck(ChecklistItem task, double size, List<TextBlock> labels)
     {
         var check = new CheckBox
@@ -921,7 +929,7 @@ public sealed partial class NoteBodyEditor : UserControl
             toggling = true;
             try { Text = Checklist.SetChecked(Text, task.LineIndex, isChecked); }
             finally { toggling = false; }
-            foreach (var label in labels) label.Opacity = isChecked ? .72 : 1;
+            foreach (var label in labels) ShowCompletion(label, isChecked);
         };
         return check;
     }
