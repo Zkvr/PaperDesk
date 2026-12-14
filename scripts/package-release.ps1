@@ -41,6 +41,7 @@ try {
         throw "The published executable version does not match $version."
     }
     Copy-Item -LiteralPath "$root\licenses" -Destination "$stage\licenses" -Recurse
+    & "$PSScriptRoot\test-redistribution.ps1" -Publish $stage
 
     $portable = Join-Path $productsDir 'PaperDesk-Portable-win-x64.zip'
     $products = @($portable)

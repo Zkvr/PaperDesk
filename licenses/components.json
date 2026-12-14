@@ -1,0 +1,13 @@
+{
+  "runtimepack.Microsoft.NETCore.App.Runtime.win-x64/10.0.14": ["Microsoft.DotNet-LICENSE.txt", "Microsoft.DotNet-NOTICES.txt"],
+  "runtimepack.Microsoft.WindowsDesktop.App.Runtime.win-x64/10.0.14": ["Microsoft.DotNet-LICENSE.txt"],
+  "runtimepack.Microsoft.Windows.SDK.NET.Ref/10.0.17763.57": ["Microsoft.CsWinRT-LICENSE.txt"],
+  "Microsoft.Data.Sqlite.Core/10.0.0": ["Microsoft.Data.Sqlite-LICENSE.txt"],
+  "Microsoft.Web.WebView2/1.0.4314.35": ["Microsoft.Web.WebView2-LICENSE.txt", "Microsoft.Web.WebView2-NOTICE.txt"],
+  "Microsoft.Web.WebView2.Core/1.0.4314.35": ["Microsoft.Web.WebView2-LICENSE.txt"],
+  "Microsoft.Web.WebView2.WinForms/1.0.4314.35": ["Microsoft.Web.WebView2-LICENSE.txt"],
+  "Microsoft.Web.WebView2.Wpf/1.0.4314.35": ["Microsoft.Web.WebView2-LICENSE.txt"],
+  "SQLitePCLRaw.core/2.1.11": ["SQLitePCLRaw-LICENSE.txt", "SQLitePCLRaw-NOTICE.txt"],
+  "SQLitePCLRaw.provider.winsqlite3/2.1.11": ["SQLitePCLRaw-LICENSE.txt", "SQLitePCLRaw-NOTICE.txt"],
+  "VirtualizingWrapPanel/2.5.4": ["VirtualizingWrapPanel-LICENSE.txt"]
+}

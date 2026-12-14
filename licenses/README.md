@@ -1,11 +1,26 @@
-# Third-party notices
+# What ships with PaperDesk
 
-These files describe the libraries redistributed in the Windows preview. They do not license the PaperDesk application source.
+The following notices cover third-party components. Each keeps its own terms. They do not grant rights to the PaperDesk source code, name or artwork.
 
-- The Microsoft .NET runtime is redistributed under its .NET Library terms and accompanying notices.
-- Microsoft.Data.Sqlite.Core is under the MIT license.
-- SQLitePCLRaw.core and SQLitePCLRaw.provider.winsqlite3 are under Apache License 2.0. The Windows build uses the system SQLite library.
-- The WebView2 SDK license and notices cover the loader and managed assemblies shipped with PaperDesk. The browser runtime is provided by Windows or installed separately.
-- VirtualizingWrapPanel is under the MIT license.
-- Tiptap, ProseMirror and the other libraries bundled into the editor have their notices in `WebEditor/THIRD-PARTY-NOTICES.txt`.
-- Onest and Caveat are bundled under the SIL Open Font License 1.1. See `Onest-OFL.txt` and `Caveat-OFL.txt`. The WPF files are static weight instances generated with fontTools from the respective Google Fonts variable families.
+## Windows packages
+
+The [runtime inventory](components.json) maps the external entries in the self-contained application's `PaperDesk.deps.json` to their notices.
+
+| Component | Origin and terms |
+| --- | --- |
+| .NET runtime and Windows Desktop 10.0.14 | [MIT](Microsoft.DotNet-LICENSE.txt) and the [runtime notices](Microsoft.DotNet-NOTICES.txt) |
+| Microsoft.Windows.SDK.NET.dll and WinRT.Runtime.dll | [C#/WinRT](https://github.com/microsoft/CsWinRT) projection and runtime, [MIT](Microsoft.CsWinRT-LICENSE.txt). The [Windows SDK](https://aka.ms/WinSDKLicenseURL) supplies the targeting pack. |
+| Microsoft.Data.Sqlite.Core 10.0.0 | [MIT](Microsoft.Data.Sqlite-LICENSE.txt) |
+| SQLitePCLRaw.core and SQLitePCLRaw.provider.winsqlite3 2.1.11 | [Apache 2.0](SQLitePCLRaw-LICENSE.txt) and [notices](SQLitePCLRaw-NOTICE.txt). PaperDesk calls Windows' own SQLite library. |
+| Microsoft.Web.WebView2 1.0.4314.35 | [SDK terms](Microsoft.Web.WebView2-LICENSE.txt) and [notices](Microsoft.Web.WebView2-NOTICE.txt) for the loader and managed assemblies. The browser runtime is separate. |
+| VirtualizingWrapPanel 2.5.4 | [MIT](VirtualizingWrapPanel-LICENSE.txt) |
+| Tiptap 3.33.0, ProseMirror and other editor libraries | The editor includes the MIT notices and versions in [THIRD-PARTY-NOTICES.txt](../PaperDesk.Desktop/WebEditor/THIRD-PARTY-NOTICES.txt). In an installed or extracted package look in `WebEditor` beside the program. |
+| Inno Setup 7.1.1 | Setup uses [Inno Setup](https://jrsoftware.org/isinfo.php) by Jordan Russell and Martijn Laan under [these terms](InnoSetup-LICENSE.txt). |
+
+## Lettering and illustration
+
+The app embeds static font weights generated with fontTools from the Google Fonts distributions of [Onest](Onest-OFL.txt) and [Caveat](Caveat-OFL.txt). Both use the SIL Open Font License 1.1. The source of the PaperDesk mark is [mark.svg](../PaperDesk.Desktop/Assets/mark.svg). The mountains, paper grain and folder shapes in the app are drawn with WPF.
+
+## Maintaining the inventory
+
+Run the editor build from its lockfile. It checks license files for every production dependency and regenerates the notice bundle. Packaging checks the published runtime inventory and the editor notice list. Review the upstream terms and replace the relevant notices whenever a dependency changes.
