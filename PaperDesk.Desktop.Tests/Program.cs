@@ -432,7 +432,7 @@ static partial class UiChecks
         {
             var cards = (ListBox)manager.FindName("Cards");
             var trash = Descendants(manager).OfType<RadioButton>().Single(button => Equals(button.Tag, "trash"));
-            trash.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            trash.IsChecked = true;
             manager.UpdateLayout();
             Require(cards.Items.Count == 12, "The trash section must show all twelve notes");
             CheckGrid();
@@ -461,7 +461,7 @@ static partial class UiChecks
             Require(cards.SelectionMode == SelectionMode.Multiple && cards.SelectedItems.Count == 1,
                 "The fixture must enter bulk selection in Trash");
             var all = Descendants(manager).OfType<RadioButton>().Single(button => Equals(button.Tag, "all"));
-            all.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            all.IsChecked = true;
             manager.UpdateLayout();
             Require(cards.SelectionMode == SelectionMode.Extended && cards.SelectedItems.Count == 0 &&
                 Equals(select.Content, "Выбрать") && !((FrameworkElement)manager.FindName("BulkBar")).IsVisible,
@@ -472,7 +472,7 @@ static partial class UiChecks
             Require(Descendants(cards).OfType<GroupItem>().Count() == 1 &&
                 Descendants(cards).OfType<ListBoxItem>().Single().ActualWidth < cards.ActualWidth * .4,
                 "Returning to All notes must restore section grouping without stretching a single card");
-            trash.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            trash.IsChecked = true;
             manager.UpdateLayout();
             CheckGrid();
             Console.WriteLine("PASS grid stays compact when switching sections, views and narrowing search to one card");
@@ -484,7 +484,7 @@ static partial class UiChecks
             desk.Store.SetConflict(operation, active with { Revision = 1, Body = "Текст с другого устройства" });
             search.Text = active.Title;
             Require(conflicts.IsVisible, "Conflicting edits must restore the conflicts section");
-            conflicts.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            conflicts.IsChecked = true;
             Require(cards.Items.Count == 1 && ((TextBlock)manager.FindName("FilterTitle")).Text == "Конфликты",
                 "The conflicts section must show the affected note");
             desk.Store.Resolve(active.Id, "local");
@@ -548,7 +548,7 @@ static partial class UiChecks
             Console.WriteLine("PASS desktop placement opens the original active note as a loose sheet at the drop location");
 
             desk.Store.SavePlacement(new Placement { NoteId = deleted.Id, Visible = true });
-            trash.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            trash.IsChecked = true;
             cards.SelectedItem = cards.Items.OfType<NoteCard>().Single(card => card.Id == deleted.Id);
             ((Button)manager.FindName("RestoreButton")).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
             Require(desk.Store.Find(deleted.Id)?.Note.DeletedAt == null && !desk.Store.GetPlacement(deleted.Id).Visible &&

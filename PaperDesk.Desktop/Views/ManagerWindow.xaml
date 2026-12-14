@@ -145,7 +145,7 @@
                     </Style.Triggers>
                   </Style>
                 </StackPanel.Resources>
-              <RadioButton x:Name="AllNotesSection" Style="{StaticResource Section}" Tag="all" GroupName="Sections" Click="FilterClick"
+              <RadioButton x:Name="AllNotesSection" Style="{StaticResource Section}" Tag="all" GroupName="Sections" Checked="SectionChecked"
                            IsChecked="True" AutomationProperties.Name="{paper:T Text='Все заметки'}">
                 <DockPanel>
                   <paper:InkIcon DockPanel.Dock="Left" Kind="Notes" Width="18" Height="18"/>
@@ -153,7 +153,7 @@
                   <TextBlock Text="{paper:T Text='Все заметки'}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
                 </DockPanel>
               </RadioButton>
-              <RadioButton Style="{StaticResource Section}" Tag="visible" GroupName="Sections" Click="FilterClick"
+              <RadioButton Style="{StaticResource Section}" Tag="visible" GroupName="Sections" Checked="SectionChecked"
                            AutomationProperties.Name="{paper:T Text='На рабочем столе'}">
                 <DockPanel>
                   <paper:InkIcon DockPanel.Dock="Left" Kind="Monitor" Width="18" Height="18"/>
@@ -161,7 +161,7 @@
                   <TextBlock Text="{paper:T Text='На столе'}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
                 </DockPanel>
               </RadioButton>
-              <RadioButton Style="{StaticResource Section}" Tag="hidden" GroupName="Sections" Click="FilterClick"
+              <RadioButton Style="{StaticResource Section}" Tag="hidden" GroupName="Sections" Checked="SectionChecked"
                            AutomationProperties.Name="{paper:T Text='Не на столе'}">
                 <DockPanel>
                   <paper:InkIcon DockPanel.Dock="Left" Kind="Hidden" Width="18" Height="18"/>
@@ -169,7 +169,7 @@
                   <TextBlock Text="{paper:T Text='Не на столе'}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
                 </DockPanel>
               </RadioButton>
-              <RadioButton Style="{StaticResource Section}" Tag="favorite" GroupName="Sections" Click="FilterClick"
+              <RadioButton Style="{StaticResource Section}" Tag="favorite" GroupName="Sections" Checked="SectionChecked"
                            AutomationProperties.Name="{paper:T Text='Избранное'}">
                 <DockPanel>
                   <paper:InkIcon DockPanel.Dock="Left" Kind="Star" Width="18" Height="18"/>
@@ -183,7 +183,7 @@
                         ToolTip="{paper:T Text='Продолжить проект и открыть его источник'}" AutomationProperties.Name="{paper:T Text='Быстрый доступ к проектам'}">
                   <paper:InkIcon Kind="Down" Width="13" Height="13"/>
                 </Button>
-                <RadioButton x:Name="ProjectSection" Style="{StaticResource Section}" Tag="projects" GroupName="Sections" Click="FilterClick"
+                <RadioButton x:Name="ProjectSection" Style="{StaticResource Section}" Tag="projects" GroupName="Sections" Checked="SectionChecked"
                              AutomationProperties.Name="{paper:T Text='Проекты'}">
                   <DockPanel>
                     <paper:InkIcon Kind="Folder" DockPanel.Dock="Left" Width="18" Height="18"/>
@@ -200,7 +200,7 @@
                 </DockPanel>
               </Button>
               <Border Style="{StaticResource RailRule}"/>
-              <RadioButton Style="{StaticResource Section}" Tag="archive" GroupName="Sections" Click="FilterClick"
+              <RadioButton Style="{StaticResource Section}" Tag="archive" GroupName="Sections" Checked="SectionChecked"
                            AutomationProperties.Name="{paper:T Text='Архив'}">
                 <DockPanel>
                   <paper:InkIcon DockPanel.Dock="Left" Kind="Archive" Width="18" Height="18"/>
@@ -208,7 +208,7 @@
                   <TextBlock Text="{paper:T Text='Архив'}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
                 </DockPanel>
               </RadioButton>
-              <RadioButton Style="{StaticResource Section}" Tag="trash" GroupName="Sections" Click="FilterClick"
+              <RadioButton Style="{StaticResource Section}" Tag="trash" GroupName="Sections" Checked="SectionChecked"
                            AutomationProperties.Name="{paper:T Text='Корзина'}">
                 <DockPanel>
                   <paper:InkIcon DockPanel.Dock="Left" Kind="Trash" Width="18" Height="18"/>
@@ -216,7 +216,7 @@
                   <TextBlock Text="{paper:T Text='Корзина'}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
                 </DockPanel>
               </RadioButton>
-              <RadioButton x:Name="ConflictsSection" Style="{StaticResource Section}" Tag="conflict" GroupName="Sections" Click="FilterClick"
+              <RadioButton x:Name="ConflictsSection" Style="{StaticResource Section}" Tag="conflict" GroupName="Sections" Checked="SectionChecked"
                            Visibility="Collapsed" AutomationProperties.Name="{paper:T Text='Конфликты'}">
                 <DockPanel>
                   <paper:InkIcon DockPanel.Dock="Left" Kind="Warning" Width="18" Height="18"/>
@@ -304,8 +304,7 @@
         </Grid>
       </DockPanel>
 
-      <views:ProjectDesk Grid.Column="1" Grid.ColumnSpan="2" Grid.Row="1" Margin="22,8,12,16" x:Name="ProjectRoom" Visibility="Collapsed"/>
-      <Grid Grid.Column="1" Grid.Row="1" Margin="22,8,12,16" x:Name="Board">
+      <Grid Grid.Column="1" Grid.Row="1" Margin="22,8,12,16">
         <Grid.RowDefinitions>
           <RowDefinition Height="Auto"/>
           <RowDefinition Height="*"/>
@@ -363,13 +362,14 @@
           </StackPanel>
         </Grid>
 
-        <Grid Grid.Row="1">
+        <views:ProjectDesk Grid.Row="1" x:Name="ProjectRoom" Visibility="Collapsed"/>
+        <Grid Grid.Row="1" x:Name="Board">
           <Grid x:Name="WelcomePanel" Visibility="Collapsed" MaxWidth="830" Margin="20,0,34,52" VerticalAlignment="Center">
             <Grid.ColumnDefinitions><ColumnDefinition Width="1.15*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
             <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
               <TextBlock Text="{paper:T Text='С чего начнём?'}" FontSize="41" FontWeight="ExtraBold" TextWrapping="Wrap"/>
               <ContentControl Content="{StaticResource Scribble}" Height="10" Width="178" Margin="2,-1,0,0" HorizontalAlignment="Left"/>
-              <TextBlock Text="{paper:T Text='Перетащите жёлтый листик на рабочий стол или откройте его здесь и отметьте пару дел.'}"
+              <TextBlock Text="{paper:T Text='Перетащите жёлтый листик на рабочий стол или поверх другого окна. Можно открыть его здесь и отметить пару дел.'}"
                          Foreground="{DynamicResource MutedInk}" TextWrapping="Wrap" FontSize="16" LineHeight="24" Margin="0,20,0,22"/>
               <WrapPanel>
                 <Button x:Name="WelcomeExampleButton" Content="{paper:T Text='Открыть пример'}" Click="ExampleClick"

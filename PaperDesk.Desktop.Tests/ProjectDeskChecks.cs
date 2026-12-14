@@ -46,6 +46,13 @@ static partial class UiChecks
             try
             {
                 manager.Show();
+                // Keyboard and UI Automation change the selected radio button
+                // without necessarily raising a mouse click.
+                manager.ProjectSection.IsChecked = true;
+                Require(manager.ProjectRoom.IsVisible && !manager.Board.IsVisible && manager.FileButton.IsVisible,
+                    "Selection must open Projects and keep File available.");
+                manager.AllNotesSection.IsChecked = true;
+                Require(!manager.ProjectRoom.IsVisible && manager.Board.IsVisible, "Selection must restore All notes.");
                 manager.OpenProjects();
                 var room = manager.ProjectRoom;
                 void Capture(string name)

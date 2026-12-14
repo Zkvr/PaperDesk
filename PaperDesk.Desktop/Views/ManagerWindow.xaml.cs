@@ -87,8 +87,8 @@ public partial class ManagerWindow : Window
         vm.Refresh(desk.RefreshingEdits, filterOnly);
         if ((vm.Filter == "conflict" && !vm.HasConflicts) || (vm.Filter == "projects" && !desk.Settings.StackedNotes))
         {
-            AllNotesSection.IsChecked = true;
             SetSection("all");
+            AllNotesSection.IsChecked = true;
             previous.Clear();
             vm.Refresh();
         }
@@ -109,7 +109,7 @@ public partial class ManagerWindow : Window
             vm.AllCount + vm.ArchiveCount + vm.TrashCount == 0;
         EmptyState.Visibility = !welcome && vm.Notes.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         WelcomePanel.Visibility = welcome ? Visibility.Visible : Visibility.Collapsed;
-        BoardHeader.Visibility = welcome ? Visibility.Collapsed : Visibility.Visible;
+        BoardHeader.Visibility = welcome || projects ? Visibility.Collapsed : Visibility.Visible;
         UpdateArtwork();
         BoardTools.Visibility = vm.Notes.Count == 0 && !selecting ? Visibility.Collapsed : Visibility.Visible;
         Cards.Visibility = vm.Notes.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
@@ -305,14 +305,14 @@ public partial class ManagerWindow : Window
     internal void OpenProjects(Guid? project = null)
     {
         if (!desk.Settings.StackedNotes) return;
-        ProjectSection.IsChecked = true;
         SetSection("projects");
+        ProjectSection.IsChecked = true;
         SearchBox.Clear();
         Refresh();
         if (project.HasValue) ProjectRoom.Select(project.Value);
     }
 
-    private void FilterClick(object sender, RoutedEventArgs e)
+    private void SectionChecked(object sender, RoutedEventArgs e)
     {
         var filter = (string)((FrameworkElement)sender).Tag;
         if (filter == vm.Filter) return;
@@ -439,8 +439,8 @@ public partial class ManagerWindow : Window
     }
     private void OpenNote(Guid id)
     {
-        AllNotesSection.IsChecked = true;
         SetSection("all");
+        AllNotesSection.IsChecked = true;
         if (SearchBox.Text.Length > 0) SearchBox.Clear();
         else Refresh();
         if (vm.Notes.FirstOrDefault(card => card.Id == id) is not { } note) return;

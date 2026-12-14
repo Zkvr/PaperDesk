@@ -133,7 +133,7 @@
       </StackPanel>
     </DockPanel>
     <ScrollViewer Grid.Row="1" x:Name="Viewport" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
-      <StackPanel Margin="0,0,8,18">
+      <StackPanel Margin="0,0,8,2">
         <ListBox x:Name="Folders" ItemTemplate="{StaticResource FolderCover}" ItemContainerStyle="{StaticResource FolderItem}"
                  HorizontalContentAlignment="Stretch" SelectionChanged="FolderChanged" Background="Transparent" BorderThickness="0" Padding="0"
                  ScrollViewer.CanContentScroll="True" ScrollViewer.HorizontalScrollBarVisibility="Hidden" ScrollViewer.VerticalScrollBarVisibility="Disabled"
