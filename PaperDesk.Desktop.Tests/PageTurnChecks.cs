@@ -3,6 +3,8 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using PaperDesk.Core;
 using PaperDesk.Desktop.Controls;
@@ -65,6 +67,61 @@ static partial class UiChecks
             sheet.UpdateLayout();
             SaveSized(frameRoot, Path.Combine(folder, name + ".png"));
         }
+
+        // Yellow rolls over mint. A rounded or folded corner on the returning
+        // part may reveal the yellow front, but never mint inside its silhouette.
+        int CountBreaks(double progress, int direction)
+        {
+            var image = new RenderTargetBitmap((int)frameRoot.ActualWidth, (int)frameRoot.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+            image.Render(frameRoot);
+            var stride = image.PixelWidth * 4;
+            var bytes = new byte[stride * image.PixelHeight];
+            image.CopyPixels(bytes, stride, 0);
+            var size = sheet.PageTurn.RenderSize;
+            var offset = sheet.PageTurn.TranslatePoint(new Point(), frameRoot);
+            var breaks = 0;
+            for (var x = 7; x < size.Width - 7; x++)
+            {
+                var curve = new PageCurl(progress, x / size.Width, direction);
+                var edge = (int)(curve.Ridge * size.Height) - 7;
+                for (var y = 8; y < edge; y++)
+                {
+                    var p = stride * (y + (int)offset.Y) + 4 * (x + (int)offset.X);
+                    var blue = bytes[p];
+                    var green = bytes[p + 1];
+                    var red = bytes[p + 2];
+                    // Distinguish the mint underlay from the blue check mark on the face.
+                    if (green > blue + 5 && blue > red + 5) breaks++;
+                }
+            }
+            if (progress == .54)
+            {
+                // Both edges of the returning side should meet the front. A
+                // narrower reverse used to leave a strip over 40 levels darker.
+                var x = (int)offset.X + (direction > 0 ? (int)size.Width - 3 : 2);
+                var brightnessDrop = 0;
+                for (var y = 31; y <= 36; y++)
+                {
+                    var p = stride * (int)(offset.Y + size.Height * y / 100) + 4 * x + 2;
+                    brightnessDrop += bytes[p - direction * 40] - bytes[p];
+                }
+                Require(brightnessDrop < 6 * 22, "A vertical seam is visible on the edge of the curl.");
+            }
+            return breaks;
+        }
+        void CheckFold(int direction)
+        {
+            var total = 0;
+            foreach (var t in new[] { .18, .24, .30, .39, .45, .54, .62, .68, .75 })
+            {
+                sheet.PageTurn.Seek(direction > 0 ? t : 1 - t);
+                frameRoot.UpdateLayout();
+                var holes = CountBreaks(t, direction);
+                if (holes != 0) Console.WriteLine($"Mint inside the yellow fold at {t:P0}: {holes} px");
+                total += holes;
+            }
+            Require(total == 0, $"The fold must remain continuous in direction {direction}: {total} pixels broke through.");
+        }
         Capture("rest");
         if (SystemParameters.ClientAreaAnimation)
         {
@@ -78,6 +135,7 @@ static partial class UiChecks
                 sheet.PageTurn.Seek(phase / 100d);
                 Capture("forward-" + phase);
             }
+            CheckFold(1);
             sheet.MovePageGrip(start - new Vector(6, 0));
             sheet.ReleasePageGrip();
             PumpUntil(() => !sheet.PageTurn.IsRunning, "The turn must relax on cancellation.");
@@ -96,6 +154,9 @@ static partial class UiChecks
             sheet.BeginPageGrip(new Point(34, 336), -1);
             sheet.MovePageGrip(new Point(175, 336));
             Capture("reverse");
+            CheckFold(-1);
+            sheet.MovePageGrip(new Point(178, 336));
+            Console.WriteLine("PASS 18 rendered folds keep the lower sheet out of the yellow interior");
             sheet.ReleasePageGrip();
             PumpUntil(() => !sheet.PageTurn.IsRunning, "The reverse must finish.");
             Require(sheet.NoteId == original, "The returning page must come from the earlier position.");

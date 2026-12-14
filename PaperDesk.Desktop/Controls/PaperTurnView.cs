@@ -70,6 +70,21 @@ internal sealed record SheetPrint(BitmapSource Face, Brush Tint, Brush? Grain, G
             dc.PushOpacity(.065);
             dc.DrawImage(Face, new Rect(Size));
             dc.Pop();
+            // The edge catches the light as the unprinted side turns towards
+            // the viewer. Keep the rim inside the real rounded fold.
+            var light = new LinearGradientBrush
+            {
+                StartPoint = new Point(0, .57), EndPoint = new Point(0, 1),
+                GradientStops = new GradientStopCollection
+                {
+                    new(Color.FromArgb(0, 255, 254, 245), 0),
+                    new(Color.FromArgb(66, 255, 254, 245), .82),
+                    new(Color.FromArgb(89, 255, 251, 235), .98),
+                    new(Color.FromArgb(124, 255, 255, 255), 1)
+                }
+            };
+            dc.DrawRectangle(light, null, new Rect(Size));
+            dc.DrawGeometry(null, new Pen(new SolidColorBrush(Color.FromArgb(67, 110, 75, 43)), 1.8), Outline);
             dc.Pop();
         }
         var brush = new DrawingBrush(group) { ViewboxUnits = BrushMappingMode.Absolute, Viewbox = new Rect(Size) };
@@ -109,15 +124,17 @@ public sealed class PaperTurnView : Decorator
         var turning = direction > 0 ? from : to;
         var size = turning.Size;
         mesh = new MeshGeometry3D { TextureCoordinates = Topology.UV, TriangleIndices = Topology.Triangles };
-        var layer = new GeometryModel3D(mesh, new DiffuseMaterial(new ImageBrush(turning.Face)))
-        {
-            BackMaterial = new DiffuseMaterial(turning.Verso())
-        };
+        // The returning curl overlaps the front. A single double-sided model
+        // lets the verso write depth through its transparent corner before the
+        // face is drawn. Paint the face first, then its nearer reverse side.
+        var face = new GeometryModel3D(mesh, new DiffuseMaterial(new ImageBrush(turning.Face)));
+        var reverse = new GeometryModel3D { Geometry = mesh, BackMaterial = new DiffuseMaterial(turning.Verso()) };
         var scene = new Model3DGroup();
         scene.Children.Add(new AmbientLight(Color.FromRgb(153, 151, 148)));
         scene.Children.Add(new DirectionalLight(Color.FromRgb(147, 151, 158), new Vector3D(.22, .58, -1)));
         scene.Children.Add(new DirectionalLight(Color.FromRgb(92, 83, 74), new Vector3D(-.15, -.48, .9)));
-        scene.Children.Add(layer);
+        scene.Children.Add(face);
+        scene.Children.Add(reverse);
         var viewport = new Viewport3D
         {
             Camera = new OrthographicCamera(new Point3D(size.Width / 2, -size.Height / 2, 4096),
@@ -153,8 +170,9 @@ public sealed class PaperTurnView : Decorator
             {
                 var point = curve.At((double)row / Rows);
                 var (sin, cos) = Math.SinCos(point.Angle);
-                var tuck = Math.Sin(t * Math.PI) * point.Z * .045;
-                vertices.Add(new Point3D(x + (width * .5 - x) * tuck, -point.Y * height, point.Z * height));
+                // The camera is orthographic. Shrinking just the high side of
+                // the curl exposes a dark strip of the shaded face at each edge.
+                vertices.Add(new Point3D(x, -point.Y * height, point.Z * height));
                 normals.Add(new Vector3D(0, sin, cos));
             }
         }
