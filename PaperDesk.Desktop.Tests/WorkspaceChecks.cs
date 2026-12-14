@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.IO;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -119,7 +120,22 @@ static partial class UiChecks
             PumpUntil(() => sheet.Interaction == SheetInteraction.Edit && sheet.ReturnTab == null &&
                 Native.WindowFromPoint(cursor) == hwnd, "Pencil tab restores normal hit testing.");
             Require(!sheet.TitleBox.IsReadOnly && sheet.Paper.PaperOpacity == 1, "The original paper must return.");
-            sheet.SetInteraction(SheetInteraction.Trace);
+            sheet.ModeButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+            var menu = PresentationSource.CurrentSources.OfType<HwndSource>()
+                .Select(source => source.RootVisual).OfType<FrameworkElement>()
+                .Single(root => Descendants(root).OfType<Button>().Any(b => AutomationProperties.GetAutomationId(b) == "SheetModeTrace"));
+            var density = Descendants(menu).OfType<Slider>().Single();
+            var trace = Descendants(menu).OfType<Button>().Single(b => AutomationProperties.GetAutomationId(b) == "SheetModeTrace");
+            density.Value = 35;
+            Require(density.IsMoveToPointEnabled && sheet.Paper.PaperOpacity == .35 && sheet.Interaction == SheetInteraction.Edit,
+                "The tracing slider previews the paper before changing mode.");
+            trace.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Require(sheet.Interaction == SheetInteraction.Trace && sheet.Paper.PaperOpacity == .35 &&
+                desk.Store.GetPlacement(note.Id).TracingOpacity == .35, "The selected density must be committed immediately.");
+            sheet.ReturnTab!.UpdateLayout();
+            Require(((Button)sheet.ReturnTab.Content).ActualHeight >= 32 && !sheet.DragHandle.IsVisible,
+                "The edit tab replaces the inactive drag handle and must be easy to hit.");
             desk.SummonNotes();
             Require(sheet.Interaction == SheetInteraction.Edit, "Summon must recover tracing notes.");
             desk.SetQuietArea(new(default, true));

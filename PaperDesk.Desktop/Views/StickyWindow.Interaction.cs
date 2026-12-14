@@ -69,9 +69,11 @@ public partial class StickyWindow
         var panel = new StackPanel { Width = 260, Margin = new Thickness(13, 12, 13, 14) };
         var popup = StickyTools.CreatePopup(desk, ModeButton, panel, PlacementMode.Bottom);
         var original = desk.Store.GetPlacement(NoteId);
+        var applied = false;
         var strength = new Slider
         {
-            Minimum = 25, Maximum = 100, TickFrequency = 5, IsSnapToTickEnabled = true,
+            Style = (Style)FindResource("DensitySlider"), Minimum = 25, Maximum = 100,
+            SmallChange = 5, LargeChange = 10, TickFrequency = 5, IsSnapToTickEnabled = true,
             Value = original.TracingOpacity * 100, Margin = new Thickness(6, 6, 6, 0)
         };
         AutomationProperties.SetName(strength, L.T("Плотность кальки"));
@@ -95,9 +97,13 @@ public partial class StickyWindow
         };
         hint.SetResourceReference(TextBlock.ForegroundProperty, "MutedInk");
         panel.Children.Add(hint);
-        popup.Closed += (_, _) =>
+        // WPF can delay Closed until the fade finishes. A mode change must read
+        // the chosen value immediately and leave no delayed write for the next sheet.
+        popup.Closed += (_, _) => ApplyDensity();
+        void ApplyDensity()
         {
-            if (original.NoteId != NoteId || !IsLoaded) return;
+            if (applied || original.NoteId != NoteId || !IsLoaded) return;
+            applied = true;
             var current = desk.Store.GetPlacement(NoteId);
             if (Math.Abs(strength.Value / 100 - original.TracingOpacity) > .001)
             {
@@ -113,7 +119,7 @@ public partial class StickyWindow
                 }
             }
             ApplyInteractionStyle(current);
-        };
+        }
         panel.PreviewKeyDown += (_, key) =>
         {
             if (key.Key == Key.Escape) { popup.IsOpen = false; key.Handled = true; ModeButton.Focus(); }
@@ -144,6 +150,7 @@ public partial class StickyWindow
             }
             button.Click += (_, _) =>
             {
+                ApplyDensity();
                 popup.IsOpen = false;
                 SetInteraction(mode);
             };
@@ -173,7 +180,7 @@ public partial class StickyWindow
         BodyBox.Focusable = mode == SheetInteraction.Edit;
         ModeIcon.Kind = mode == SheetInteraction.Read ? "Eye" : "Trace";
         ModeButton.Background = mode == SheetInteraction.Read ? new SolidColorBrush(Color.FromArgb(32, 35, 29, 48)) : Brushes.Transparent;
-        SheetActions.Visibility = mode == SheetInteraction.Trace ? Visibility.Hidden : Visibility.Visible;
+        DragHandle.Visibility = mode == SheetInteraction.Trace ? Visibility.Hidden : Visibility.Visible;
         RefreshContent();
         ApplyLayer();
     }
@@ -221,7 +228,7 @@ public partial class StickyWindow
                     new TextBlock { Text = L.T("Править"), FontSize = 12, FontWeight = FontWeights.SemiBold }
                 }
             },
-            Style = (Style)FindResource("AccentButton"), Padding = new Thickness(5, 1, 5, 1),
+            Style = (Style)FindResource("AccentButton"), Margin = new Thickness(0), Padding = new Thickness(5, 1, 5, 1),
             ToolTip = L.T("Вернуть редактирование")
         };
         AutomationProperties.SetName(button, L.T("Вернуть редактирование"));
@@ -233,7 +240,7 @@ public partial class StickyWindow
         };
         var tab = new Window
         {
-            Width = 88, Height = 28, ShowInTaskbar = false, ResizeMode = ResizeMode.NoResize,
+            Width = 94, Height = 34, ShowInTaskbar = false, ResizeMode = ResizeMode.NoResize,
             Content = button, Owner = this, ShowActivated = false, Topmost = true,
             WindowStyle = WindowStyle.None, AllowsTransparency = true, Background = Brushes.Transparent,
             WindowStartupLocation = WindowStartupLocation.Manual, FontFamily = PaperType.Onest,
