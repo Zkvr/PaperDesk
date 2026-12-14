@@ -9,6 +9,10 @@
 #endif
 
 [Setup]
+#ifdef SignWindows
+SignTool=paperdesk
+SignedUninstaller=yes
+#endif
 AppId={{0D82E9EB-5585-4DB0-8981-F7E35C9921E3}
 AppName=PaperDesk
 AppVersion={#AppVersion}

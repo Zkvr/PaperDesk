@@ -2,10 +2,16 @@ param(
     [string]$Compiler,
     [switch]$PortableOnly,
     [string]$Output = 'artifacts\release',
-    [string]$ExpectedTag
+    [string]$ExpectedTag,
+    [string]$WindowsSigning
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
+$signScript = Join-Path $PSScriptRoot 'sign-windows.ps1'
+if ($WindowsSigning) {
+    $WindowsSigning = (Resolve-Path -LiteralPath $WindowsSigning).Path
+    & $signScript -Configuration $WindowsSigning -CheckOnly
+}
 $project = Join-Path $root 'PaperDesk.Desktop\PaperDesk.Desktop.csproj'
 $version = ([xml](Get-Content -LiteralPath $project -Raw)).Project.PropertyGroup.Version
 if ($version -notmatch '^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$') {
@@ -43,6 +49,12 @@ try {
     Copy-Item -LiteralPath "$root\licenses" -Destination "$stage\licenses" -Recurse
     & "$PSScriptRoot\test-redistribution.ps1" -Publish $stage
 
+    if ($WindowsSigning) {
+        foreach ($binary in @('PaperDesk.exe','PaperDesk.dll','PaperDesk.Core.dll','PaperDesk.Storage.dll')) {
+            & $signScript -Configuration $WindowsSigning -File (Join-Path $stage $binary)
+        }
+    }
+
     $portable = Join-Path $productsDir 'PaperDesk-Portable-win-x64.zip'
     $products = @($portable)
     Add-Type -AssemblyName System.IO.Compression.FileSystem
@@ -73,11 +85,19 @@ try {
 
     if (!$PortableOnly) {
         $installer = Join-Path $productsDir 'PaperDesk-Setup-win-x64.exe'
-        & $Compiler /Qp "/DBuildDir=$stage" "/DOutputPath=$productsDir" "/DAppVersion=$version" "/DAppNumericVersion=$numericVersion" "$root\installer\PaperDesk.iss"
+        $signOptions = @()
+        if ($WindowsSigning) {
+            $pwsh = Join-Path $PSHOME 'pwsh.exe'
+            $command = '$q{0}$q -NoProfile -NonInteractive -WindowStyle Hidden -File $q{1}$q -Configuration $q{2}$q -File $f' -f
+                $pwsh.Replace('$', '$$'), $signScript.Replace('$', '$$'), $WindowsSigning.Replace('$', '$$')
+            $signOptions = @('/DSignWindows', ('/Spaperdesk=' + $command))
+        }
+        & $Compiler @signOptions /Qp "/DBuildDir=$stage" "/DOutputPath=$productsDir" "/DAppVersion=$version" "/DAppNumericVersion=$numericVersion" "$root\installer\PaperDesk.iss"
         if ($LASTEXITCODE -or !(Test-Path -LiteralPath $installer)) { throw "Installer build failed ($LASTEXITCODE)" }
         if ((Get-Item -LiteralPath $installer).VersionInfo.ProductVersion.TrimEnd() -cne $version) {
             throw "The installer version does not match $version."
         }
+        if ($WindowsSigning) { & $signScript -Configuration $WindowsSigning -File $installer -VerifyOnly }
         $products += $installer
     }
 
