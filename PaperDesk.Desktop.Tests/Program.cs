@@ -46,6 +46,7 @@ static partial class UiChecks
                 System.Globalization.CultureInfo.GetCultureInfo("en-US");
         var app=new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         app.Resources.MergedDictionaries.Add(new ResourceDictionary { Source=new Uri("pack://application:,,,/PaperDesk;component/Controls/Theme.xaml") });
+        if (args is ["--setup-art", var setupArt]) return ReleaseArtwork.Setup(setupArt);
         if (args is ["--update-ui", var updateUi]) return CheckUpdateUi(updateUi);
         if (args is ["--project-desk", var projectDeskFolder]) return CheckProjectDesk(projectDeskFolder);
         if (args is ["--page-turn", var turnsFolder]) return CheckPageTurn(turnsFolder);

@@ -59,12 +59,12 @@ ManifestVersion: 1.6.0
 PackageIdentifier: $id
 PackageVersion: '$version'
 PackageLocale: en-US
-Publisher: PaperDesk
+Publisher: Zkvr
 PublisherUrl: $repo
 PackageName: PaperDesk
 PackageUrl: $repo
 License: All rights reserved
-ShortDescription: Offline desktop sticky notes with checklists, images and stacks.
+ShortDescription: Keep notes, screen clips and project folders beside your work on Windows.
 ReleaseNotesUrl: $repo/releases/tag/$($metadata.tag)
 ManifestType: defaultLocale
 ManifestVersion: 1.6.0
