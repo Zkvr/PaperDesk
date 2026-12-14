@@ -235,15 +235,19 @@ static partial class UiChecks
         Directory.CreateDirectory(folder);
         File.WriteAllText(Path.Combine(folder, "settings.json"), Json.Write(new Settings
         {
-            Theme = "notebook", ShowNotesAtStartup = true, WelcomePending = false, AutoStart = false,
+            Theme = "notebook", Language = english ? "en" : "ru", ShowNotesAtStartup = true,
+            WelcomePending = false, AutoStart = false, CheckForUpdates = false,
             Hotkey = "", SummonHotkey = "", ClipHotkey = ""
         }));
-        using var store = new PaperDesk.Storage.NoteStore(Path.Combine(folder, "profiles", "local", "notes.db"));
-        var (trip, clip) = SeedNotebook(store, english, png);
+        using var desk = new DeskController(folder);
+        var (project, trip, clip) = SeedFolders(desk, png, english);
+        var store = desk.Store;
         store.SavePlacement(store.GetPlacement(trip) with { Font = "Caveat", FontSize = 23 });
-        Require(store.All().Count == 8 && store.ImageIds(clip).Count == 1 && store.AllStacks().Count == 1,
-            "The example desk must contain the trip stack, clip and loose notes.");
-        Console.WriteLine("PASS created an independent example profile with eight notes, no autorun and no global shortcuts");
+        store.SavePlacement(store.GetPlacement(clip) with { BesideStack = true });
+        Require(store.All().Count == 8 && store.ImageIds(clip).Count == 1 && store.AllStacks().Count(s => s.Project) == 4 &&
+            desk.ProjectSheets(project).Count == 3 && !desk.Settings.CheckForUpdates && !desk.Settings.AutoStart,
+            "The example must include the trip, clip and four folders without changing system preferences.");
+        Console.WriteLine("PASS independent example profile with eight notes, four projects, no autorun and no global shortcuts");
         return 0;
     }
 

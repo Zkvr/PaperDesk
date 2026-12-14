@@ -51,5 +51,13 @@ try {
         Invoke-Checked { dotnet $desktop --web-editor-fallback (Join-Path $fixtures 'fallback') }
         Invoke-Checked { dotnet $desktop --native-editor (Join-Path $fixtures 'native-editor') }
         Invoke-Checked { dotnet $desktop --editor-lifetime (Join-Path $fixtures 'lifetime') }
+        foreach ($mode in @('welcome-drag', 'preferences', 'workspace', 'project-desk', 'projects', 'update-ui', 'page-turn',
+                            'paper-bend', 'peel-drop', 'clips', 'clip-quick', 'clip-route', 'clip-hidden', 'clip-motion',
+                            'notebook-web', 'trash-grid', 'pictures', 'large-web')) {
+            Invoke-Checked { dotnet $desktop "--$mode" (Join-Path $fixtures $mode) }
+        }
+        foreach ($locale in @('en', 'ru')) {
+            Invoke-Checked { dotnet $desktop --notebook (Join-Path $fixtures "notebook-$locale") $locale }
+        }
     }
 } finally { Pop-Location }

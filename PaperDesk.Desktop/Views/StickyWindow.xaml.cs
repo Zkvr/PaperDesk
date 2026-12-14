@@ -592,7 +592,7 @@ public partial class StickyWindow : Window
         Native.SetWindowPos(handle, above, 0, 0, 0, 0, 0x0013); // Keep bounds and focus.
     }
 
-    private void PaintFlex(PaperPose pose)
+    internal void PaintFlex(PaperPose pose)
     {
         CurrentPaperPose = pose;
         var flex = pose.Flex;

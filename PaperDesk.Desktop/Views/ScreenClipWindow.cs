@@ -136,8 +136,7 @@ internal sealed class ScreenClipWindow : Window
         if (!carrying)
         {
             image = null;
-            selection = new Rect(point, point);
-            DrawSelection();
+            PreviewSelection(new Rect(point, point));
         }
         else
         {
@@ -162,11 +161,7 @@ internal sealed class ScreenClipWindow : Window
             CarryTo(point, Math.Min(1, (point - start).Length / 85));
             if (animate) motion.Follow((point - last) * 35, Math.Min(1, (point - start).Length / 100));
         }
-        else
-        {
-            selection = new Rect(start, point);
-            DrawSelection();
-        }
+        else PreviewSelection(new Rect(start, point));
         last = point;
         e.Handled = true;
     }
@@ -195,6 +190,12 @@ internal sealed class ScreenClipWindow : Window
         {
             SelectRegion(new Rect(start, point));
         }
+    }
+
+    internal void PreviewSelection(Rect bounds)
+    {
+        selection = bounds;
+        DrawSelection();
     }
 
     internal void SelectRegion(Rect bounds)

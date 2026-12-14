@@ -11,14 +11,16 @@ using PaperDesk.Storage;
 
 static partial class UiChecks
 {
-    internal static (Guid Folder, Guid Trip, Guid Clip) SeedFolders(DeskController desk, byte[] png)
+    internal static (Guid Folder, Guid Trip, Guid Clip) SeedFolders(DeskController desk, byte[] png, bool english = true)
     {
-        var (trip, clip) = SeedNotebook(desk.Store, true, png);
+        var (trip, clip) = SeedNotebook(desk.Store, english, png);
         var project = desk.Store.GetPlacement(trip).StackId!.Value;
-        var road = desk.Store.All().Single(row => row.Note.Title == "On the road").Note.Id;
+        var road = desk.Store.All().Single(row => row.Note.Title == (english ? "On the road" : "По дороге")).Note.Id;
         desk.Store.SavePlacements([desk.Store.GetPlacement(clip) with { StackId = project }],
             desk.Stack(project) with { Project = true, SheetOrder = [trip, clip, road] });
-        var folders = new[] { ("Album cover", "Sketches for the next cover"), ("Kitchen", "Pancakes"), ("Studio", "Saturday in town") };
+        (string, string)[] folders = english
+            ? [("Album cover", "Sketches for the next cover"), ("Kitchen", "Pancakes"), ("Studio", "Saturday in town")]
+            : [("Обложка", "Эскизы для новой обложки"), ("Кухня", "Рецепт"), ("Мастерская", "Суббота в городе")];
         foreach (var (name, title) in folders)
         {
             var id = desk.CreateStack(name);
