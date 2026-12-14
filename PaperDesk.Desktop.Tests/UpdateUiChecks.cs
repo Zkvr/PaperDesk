@@ -99,6 +99,9 @@ static partial class UiChecks
             Click("CheckUpdates");
             Capture("current");
             Require(service.Phase == UpdatePhase.Current, "The latest version needs an unambiguous status.");
+            Require(Find<TextBlock>("ChangesTitle").Text.Contains(ReleaseUpdates.CurrentVersion) &&
+                Find<TextBlock>("ReleaseNotes").Text.Any(char.IsAsciiLetter) && !Find<TextBlock>("ReleaseNotes").Text.Contains("This release only exists in a test."),
+                "Show the installed version's offline notes after a check returns current.");
             feed.Current = false;
             Click("CheckUpdates");
             feed.Pause = true;
@@ -153,6 +156,13 @@ static partial class UiChecks
             var launch = UpdateCenter.BuildLaunch(again.Updates.Available!, "C:\\Fixture\\setup.exe", "C:\\App Folder", root);
             Require(launch.ArgumentList.SequenceEqual(new[] { "/DIR=C:\\App Folder", "/PaperDeskData=" + root }),
                 "An installer must retain both destination and data without quoting ambiguities.");
+            feed.Current = true;
+            Wait(again.Updates.CheckAsync());
+            panel.UpdateLayout();
+            SaveSized(panel, Path.Combine(output, "current-ru.png"));
+            Require(Descendants(panel).OfType<TextBlock>().Any(x => AutomationProperties.GetAutomationId(x) == "ReleaseNotes" && x.Text.Any(c => c is >= 'А' and <= 'я')) &&
+                Descendants(panel).OfType<TextBlock>().Any(x => x.Text.Contains("Новое в PaperDesk")),
+                "Use the Russian changelog with the Russian settings pane.");
             panel.Close();
         }
         Console.WriteLine("PASS history and setup handoff, installed and portable settings");

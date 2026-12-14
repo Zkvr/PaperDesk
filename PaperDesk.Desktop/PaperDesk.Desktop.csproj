@@ -14,6 +14,10 @@
   </PropertyGroup>
   <ItemGroup>
     <EmbeddedResource Include="Assets/update-public.pem" LogicalName="PaperDesk.UpdatePublicKey"/>
+    <EmbeddedResource Include="../docs/releases/$(Version).txt" LogicalName="PaperDesk.News.en"
+                      Condition="Exists('../docs/releases/$(Version).txt')"/>
+    <EmbeddedResource Include="Assets/Changes/$(Version).ru.txt" LogicalName="PaperDesk.News.ru" WithCulture="false"
+                      Condition="Exists('Assets/Changes/$(Version).ru.txt')"/>
     <Resource Include="Assets/mark.png"/>
     <Resource Include="Assets/Fonts/*.ttf"/>
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4314.35" />

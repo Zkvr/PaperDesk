@@ -5,6 +5,7 @@ namespace PaperDesk.Desktop.Views;
 internal partial class UpdatePane : UserControl
 {
     private readonly UpdateCenter center;
+    private readonly string localNotes = InstalledNotes();
     internal Func<bool>? CanInstall { get; set; }
     internal bool Automatic => Auto.IsChecked == true;
 
@@ -16,6 +17,16 @@ internal partial class UpdatePane : UserControl
         Loaded += (_, _) => { center.Changed += Render; Render(); };
         Unloaded += (_, _) => center.Changed -= Render;
         Render();
+    }
+
+    private static string InstalledNotes()
+    {
+        var assembly = typeof(UpdatePane).Assembly;
+        using var stream = (L.IsRussian ? assembly.GetManifestResourceStream("PaperDesk.News.ru") : null)
+            ?? assembly.GetManifestResourceStream("PaperDesk.News.en");
+        if (stream == null) return "";
+        using var text = new StreamReader(stream);
+        return text.ReadToEnd().Trim();
     }
 
     private void Render()
@@ -48,7 +59,7 @@ internal partial class UpdatePane : UserControl
             UpdatePhase.Checking => L.T("Сверяем версию и данные выпуска."),
             UpdatePhase.Current => L.T("Более новых выпусков на GitHub пока нет."),
             UpdatePhase.Installing or UpdatePhase.Restarting => L.T("Дождитесь завершения операции."),
-            _ => L.T("Включите автоматическую проверку, чтобы узнавать о новых версиях.")
+            _ => L.T("Вы сами выбираете, когда скачать и установить новую версию.")
         };
         Glyph.Kind = ready || phase == UpdatePhase.Current ? "Check" : phase == UpdatePhase.Checking ? "Flip" : "Import";
         Failure.Text = center.Issue switch
@@ -74,7 +85,8 @@ internal partial class UpdatePane : UserControl
         Cancel.Visibility = Show(center.CanCancel);
         SaveCopy.Visibility = Show(ready && !installed);
         Actions.Visibility = Show(Primary.Visibility == Visibility.Visible || center.CanCancel);
-        Notes.Text = release?.Notes ?? "";
+        ChangesTitle.Text = release == null ? L.F("Новое в PaperDesk {0}", ReleaseUpdates.CurrentVersion) : L.T("Что нового");
+        Notes.Text = release?.Notes ?? localNotes;
         Changes.Visibility = Show(Notes.Text.Length != 0);
         Auto.IsEnabled = center.Supported;
         LastCheck.Visibility = Show(center.LastCheck != default);

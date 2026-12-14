@@ -1,0 +1,5 @@
+• Pin a note over a window. Press Ctrl+Shift+T to click through it.
+• Spread out a project and see which task comes next.
+• Turn a page by dragging an arrow at the bottom of a stack.
+• Delete pictures like text and bring them back with Ctrl+Z.
+• Choose English or Russian and follow the Windows theme.

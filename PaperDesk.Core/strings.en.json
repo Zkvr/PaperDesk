@@ -563,9 +563,10 @@
   "Сохранить ZIP…": "Save ZIP…",
   "Что нового": "What’s new",
   "Проверять обновления автоматически": "Check for updates automatically",
-  "Проверка на GitHub раз в день. Листы остаются на устройстве. Загрузка и установка начинаются только по вашему выбору.": "PaperDesk checks GitHub once a day. Your notes stay on this device. You choose when to download and install.",
   "Более новых выпусков на GitHub пока нет.": "There are no newer releases on GitHub.",
-  "Включите автоматическую проверку, чтобы узнавать о новых версиях.": "With automatic checks on, you’ll hear when a new version is available.",
   "{0} КБ": "{0} KB",
-  "Сохраните изменения параметров перед обновлением.": "Save your settings before updating."
+  "Сохраните изменения параметров перед обновлением.": "Save your settings before updating.",
+  "Новое в PaperDesk {0}": "What’s new in PaperDesk {0}",
+  "Вы сами выбираете, когда скачать и установить новую версию.": "You choose when to download and install a new version.",
+  "Если включено, PaperDesk проверяет GitHub раз в день. Содержимое листов остаётся на устройстве.": "When enabled, PaperDesk checks GitHub once a day. The contents of your notes stay on this device."
 }

@@ -43,7 +43,12 @@ foreach ($sidecar in @('PaperDesk-Update.json','PaperDesk-Update.sig')) {
 }
 [IO.File]::WriteAllBytes((Join-Path $folder 'PaperDesk-Update.json'), $bytes)
 [IO.File]::WriteAllBytes((Join-Path $folder 'PaperDesk-Update.sig'), $signature)
-$lines = foreach ($name in @($files.name) + @('PaperDesk-Update.json','PaperDesk-Update.sig')) {
+$extras = @('PaperDesk-Update.json', 'PaperDesk-Update.sig', 'release.json')
+$series = ([version]($version.Split('-')[0])).ToString(2)
+foreach ($video in @("PaperDesk-$series.mp4", "PaperDesk-$series-Short-Stack.mp4")) {
+    if (Test-Path -LiteralPath (Join-Path $folder $video) -PathType Leaf) { $extras += $video }
+}
+$lines = foreach ($name in @($files.name) + $extras) {
     $hash = (Get-FileHash -LiteralPath (Join-Path $folder $name) -Algorithm SHA256).Hash.ToLowerInvariant()
     "$hash  $name"
 }

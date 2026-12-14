@@ -38,13 +38,13 @@
       </StackPanel>
     </Border>
     <StackPanel x:Name="Changes" Margin="0,11,0,0">
-      <TextBlock Text="{paper:T Text='Что нового'}" FontSize="15" FontWeight="SemiBold"/>
+      <TextBlock x:Name="ChangesTitle" AutomationProperties.AutomationId="ChangesTitle" FontSize="15" FontWeight="SemiBold"/>
       <TextBlock x:Name="Notes" TextWrapping="Wrap" LineHeight="21" Margin="0,5,0,0" FontSize="13.5"
                  AutomationProperties.AutomationId="ReleaseNotes"/>
     </StackPanel>
     <CheckBox x:Name="Auto" Content="{paper:T Text='Проверять обновления автоматически'}" Margin="0,10,0,0"
               AutomationProperties.AutomationId="AutoUpdates" Style="{StaticResource SettingsToggle}"/>
-    <TextBlock Text="{paper:T Text='Проверка на GitHub раз в день. Листы остаются на устройстве. Загрузка и установка начинаются только по вашему выбору.'}"
+    <TextBlock Text="{paper:T Text='Если включено, PaperDesk проверяет GitHub раз в день. Содержимое листов остаётся на устройстве.'}"
                Foreground="{DynamicResource MutedInk}" FontSize="12.5" TextWrapping="Wrap" Margin="0,2,0,0" LineHeight="19"/>
   </StackPanel>
 </UserControl>
