@@ -28,6 +28,7 @@ public partial class App : Application
         }
         try
         {
+            await UpdateCenter.WaitForPreviousAsync(e.Args);
             localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
             var (root, legacyRoot) = ProfileStorage.Resolve(e.Args, AppContext.BaseDirectory, localAppData);
             dataRoot = root;
@@ -38,6 +39,7 @@ public partial class App : Application
             ProfileStorage.Migrate(root, legacyRoot);
             Controller = new DeskController(root);
             Controller.Start();
+            Controller.ResumePortableStartup(e.Args);
             if (!e.Args.Contains("--tray") && (!e.Args.Contains("--startup") || !Controller.Settings.StartInTray))
                 Controller.ShowManager();
             _ = Task.Run(() => { while (activate.WaitOne()) Dispatcher.BeginInvoke(() => Controller.ShowManager()); });

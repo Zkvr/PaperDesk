@@ -645,6 +645,25 @@ public sealed class NoteStore : INoteStore, IDisposable
     private static NoteImageLayout? ReadImageLayout(SqliteDataReader row, int index) =>
         row.IsDBNull(index) ? null : Json.Read<NoteImageLayout>(row.GetString(index)).Bounded();
 
+    // A pre-upgrade recovery point preserves the full database, including WAL
+    // transactions, history and account-specific state, without replacing any file.
+    public void SnapshotDatabase(string destination)
+    {
+        lock (gate)
+        {
+            using (File.Open(destination, FileMode.CreateNew, FileAccess.Write, FileShare.None)) { }
+            using var copy = new SqliteConnection(new SqliteConnectionStringBuilder
+            {
+                DataSource = destination, Pooling = false, Mode = SqliteOpenMode.ReadWrite
+            }.ToString());
+            copy.Open();
+            db.BackupDatabase(copy);
+            using var check = copy.CreateCommand();
+            check.CommandText = "PRAGMA quick_check";
+            if ((string?)check.ExecuteScalar() != "ok") throw new InvalidDataException("Profile snapshot validation failed.");
+        }
+    }
+
     public string Export() => Json.Write(BackupSnapshot());
 
     private Backup BackupSnapshot()

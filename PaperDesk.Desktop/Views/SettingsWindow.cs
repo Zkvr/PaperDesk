@@ -17,6 +17,8 @@ internal sealed class SettingsWindow : UtilityWindow
         Build();
     }
 
+    internal void ShowUpdates() => SelectSection(4);
+
     private void Build()
     {
         Body.Children.Clear();
@@ -112,7 +114,23 @@ internal sealed class SettingsWindow : UtilityWindow
         footer.Children.Add(info);
         DockPanel.SetDock(footer, Dock.Bottom);
         Body.Children.Add(footer);
-        AddSections((L.T("Оформление"), appearance), (L.T("Поведение"), behavior), (L.T("Поверх окон"), workspace), (L.T("Горячие клавиши"), keys));
+        var updates = Section(L.T("Обновления"));
+        var pane = new UpdatePane(desk.Updates, settings.CheckForUpdates);
+        updates.Children.Add(pane);
+        AddSections((L.T("Оформление"), appearance), (L.T("Поведение"), behavior), (L.T("Поверх окон"), workspace),
+            (L.T("Горячие клавиши"), keys), (L.T("Обновления"), updates));
+
+        object Draft() => (language.SelectedIndex, pane.Automatic, pin.IsChecked, fullscreen.IsChecked, hide.Text, show.Text,
+            shortcut.Text, summon.Text, clip.Text, desktop.IsChecked, animations.IsChecked, editor.IsChecked, snap.IsChecked,
+            startup.IsChecked, tray.IsChecked, notes.IsChecked, stacks.IsChecked);
+        var savedChoices = Draft();
+        pane.CanInstall = () =>
+        {
+            if (savedChoices.Equals(Draft())) return true;
+            message.Text = L.T("Сохраните изменения параметров перед обновлением.");
+            save.Focus();
+            return false;
+        };
 
         save.Click += (_, _) =>
         {
@@ -122,13 +140,14 @@ internal sealed class SettingsWindow : UtilityWindow
                 var translate = chosenLanguage != desk.Settings.Language;
                 desk.UpdateSettings(desk.Settings with
                 {
-                    Language = chosenLanguage, PinOverApps = pin.IsChecked == true, HideInFullScreen = fullscreen.IsChecked == true,
+                    CheckForUpdates = pane.Automatic, Language = chosenLanguage, PinOverApps = pin.IsChecked == true, HideInFullScreen = fullscreen.IsChecked == true,
                     HideForApps = ReadApps(hide.Text), KeepVisibleApps = ReadApps(show.Text),
                     Hotkey = shortcut.Text.Trim(), SummonHotkey = summon.Text.Trim(), ClipHotkey = clip.Text.Trim(), DesktopLayer = desktop.IsChecked == true,
                     Animations = animations.IsChecked == true, NativeEditor = editor.IsChecked == true,
                     SnapNotes = snap.IsChecked == true, AutoStart = startup.IsChecked == true,
                     StartInTray = tray.IsChecked == true, ShowNotesAtStartup = notes.IsChecked == true, StackedNotes = stacks.IsChecked == true
                 });
+                savedChoices = Draft();
                 if (translate || settings.Hotkey != desk.Settings.Hotkey || settings.SummonHotkey != desk.Settings.SummonHotkey ||
                     settings.ClipHotkey != desk.Settings.ClipHotkey) Build();
                 message.Text = L.T("Параметры сохранены.");

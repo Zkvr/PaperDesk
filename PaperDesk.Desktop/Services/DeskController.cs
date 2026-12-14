@@ -12,6 +12,11 @@ public sealed partial class DeskController : IDisposable
 {
     public string DataRoot { get; }
     public Settings Settings { get; private set; }
+    internal UpdateCenter Updates { get; private set; }
+    internal bool HandingOff => Updates.Phase is UpdatePhase.Installing or UpdatePhase.Restarting;
+    internal bool Quiet => quietArea != default;
+    internal bool UpdateBlocked => disposed || clipPending || draggedSheet != null || HasUnsavedEdits ||
+        stickies.Values.Any(w => w.IsDragging || w.IsCrumpling);
     internal bool UseNativeEditor { get; }
     public NoteStore Store { get; private set; } = null!;
     public string Status { get; private set; } = L.T("Локальный режим");
@@ -46,7 +51,9 @@ public sealed partial class DeskController : IDisposable
     private bool notesSuppressed;
     public bool CanUndo => undo != null;
 
-    public DeskController(string root)
+    public DeskController(string root) : this(root, null, null) { }
+
+    internal DeskController(string root, IReleaseFeed? updateFeed, bool? installedCopy)
     {
         DataRoot = root; Directory.CreateDirectory(root);
         backupTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMinutes(1) };
@@ -102,6 +109,7 @@ public sealed partial class DeskController : IDisposable
             Settings = Settings with { WelcomePending = true };
             SaveSettings();
         }
+        Updates = new UpdateCenter(this, updateFeed, installedCopy);
         hotkey = new HotkeyHost(NewNote);
         summonHotkey = new HotkeyHost(SummonNotes);
         var menu = new TrayMenu();
@@ -112,19 +120,35 @@ public sealed partial class DeskController : IDisposable
         var leave = menu.Items.Add(L.T("Вернуться к обычному столу"), null, (_, _) => LeaveProject());
         var editing = (Forms.ToolStripMenuItem)menu.Items.Add(L.T("Вернуть редактирование"), null, (_, _) => ResumeEditing());
         var visibility = menu.Items.Add(L.T("Скрыть листики"), null, (_, _) => ToggleDesktopNotes());
+        var updateItem = menu.Items.Add(L.T("Обновления"), null, (_, _) => ShowUpdates());
+        Updates.Notification += release =>
+        {
+            if (disposed || Quiet || Application.Current is not App) return;
+            try
+            {
+                tray.ShowBalloonTip(6000, L.F("Доступна PaperDesk {0}", release.Version),
+                    L.T("Откройте список изменений и выберите время для установки."), Forms.ToolTipIcon.Info);
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or Win32Exception)
+            { ErrorLog.Write(DataRoot, ErrorLog.Area.Update, ex); }
+        };
+        tray.BalloonTipClicked += (_, _) => { if (!disposed && !Quiet) ShowUpdates(); };
         var settingsItem = menu.Items.Add(L.T("Параметры"), null, (_, _) => ShowSettings());
         menu.Items.Add(new Forms.ToolStripSeparator());
         var quitItem = menu.Items.Add(L.T("Выход"), null, (_, _) => Exit());
         foreach (var item in menu.Items.OfType<Forms.ToolStripMenuItem>())
             item.Padding = new Forms.Padding(8, 3, 14, 3);
         clipHotkey = new HotkeyHost(() => CaptureScreenClip(quick: true));
-        menu.Opening += (_, _) =>
+        menu.Opening += (_, e) =>
         {
+            if (HandingOff) { e.Cancel = true; return; }
             menu.ApplyTheme(ThemePalette.Current);
             newItem.Text = L.T("Новый листик");
             clipItem.Text = L.T("Вырезать фрагмент…");
             managerItem.Text = L.T("Все заметки");
             editing.Text = L.T("Вернуть редактирование");
+            updateItem.Visible = Updates.Available != null;
+            updateItem.Text = L.F("Доступна PaperDesk {0}", Updates.Available?.Version ?? "");
             settingsItem.Text = L.T("Параметры");
             quitItem.Text = L.T("Выход");
             leave.Text = L.T("Вернуться к обычному столу");
@@ -152,6 +176,7 @@ public sealed partial class DeskController : IDisposable
     public void Start()
     {
         StartWorkspace();
+        Updates.Start();
         backupTimer.Start();
         notesSuppressed = !Settings.ShowNotesAtStartup;
         ReconcileWindows();
@@ -245,6 +270,7 @@ public sealed partial class DeskController : IDisposable
         if (keysChanged) HotkeyWarning = "";
         if (previous.StackedNotes != value.StackedNotes) { LeaveProject(); FlushWindows(); CloseStickies(); minimizedStacks.Clear(); }
         Settings = value;
+        Updates.Configure();
         if (value.Theme != previous.Theme) ThemePalette.Apply(value.Theme);
         if (previous.Language != value.Language)
         {
@@ -261,10 +287,24 @@ public sealed partial class DeskController : IDisposable
         Changed?.Invoke();
     }
 
+    internal void ResumePortableStartup(string[] args)
+    {
+        if (!Settings.AutoStart || args is not ["--data", _, "--after-update", _, _, var oldName]) return;
+        try
+        {
+            using var run = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", writable: true);
+            if (run != null && PortableInstall.MigratedCommand(AppContext.BaseDirectory, DataRoot, oldName,
+                run.GetValue("PaperDesk") as string) is { } updated)
+                run.SetValue("PaperDesk", updated);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        { ErrorLog.Write(DataRoot, ErrorLog.Area.Update, ex); }
+    }
+
     private void SetStartup(bool enabled)
     {
         using var run = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run");
-        if (enabled) run.SetValue("PaperDesk", $"\"{Environment.ProcessPath}\" --startup --data \"{DataRoot}\"");
+        if (enabled) run.SetValue("PaperDesk", PortableInstall.StartupCommand(Environment.ProcessPath!, DataRoot));
         else if (run.GetValue("PaperDesk") is string command && command.StartsWith($"\"{Environment.ProcessPath}\" ", StringComparison.OrdinalIgnoreCase))
             run.DeleteValue("PaperDesk", false);
     }
@@ -315,6 +355,7 @@ public sealed partial class DeskController : IDisposable
 
     public void NewNote()
     {
+        if (HandingOff) return;
         if (FocusedProjectId is Guid project && CreateProjectSheet(project, true) != null) return;
         var count = stickies.Count;
         var id = Store.CreateSheet(new Placement { Visible = true, X = 110 + count % 7 * 28, Y = 110 + count % 7 * 28 });
@@ -817,6 +858,7 @@ public sealed partial class DeskController : IDisposable
 
     public void SummonNotes()
     {
+        if (HandingOff) return;
         notesSuppressed = false;
         minimizedStacks.Clear();
         ReconcileWindows();
@@ -903,14 +945,20 @@ public sealed partial class DeskController : IDisposable
         else ReconcileWindows(animateOpening: false);
         Changed?.Invoke();
     }
-    public void ShowManager() { if (manager == null) { manager = new ManagerWindow(this); manager.Closed += (_, _) => manager = null; } manager.Show(); manager.WindowState = WindowState.Normal; manager.Activate(); }
+    public void ShowManager() { if (HandingOff) return; if (manager == null) { manager = new ManagerWindow(this); manager.Closed += (_, _) => manager = null; } manager.Show(); manager.WindowState = WindowState.Normal; manager.Activate(); }
     internal void ShowProjects(Guid id)
     {
         ShowManager();
         manager?.OpenProjects(id);
     }
+    internal void ShowUpdates()
+    {
+        ShowSettings();
+        settingsWindow?.ShowUpdates();
+    }
     public void ShowSettings()
     {
+        if (HandingOff) return;
         if (settingsWindow == null)
         {
             settingsWindow = new SettingsWindow(this);
@@ -994,6 +1042,7 @@ public sealed partial class DeskController : IDisposable
 
     internal async void Exit()
     {
+        if (HandingOff) return;
         if (!await FlushForExitAsync()) return;
         if (HasUnsavedEdits &&
             MessageBox.Show(L.T("Есть несохранённые черновики. Завершить работу PaperDesk?"), "PaperDesk", MessageBoxButton.YesNo,
@@ -1129,7 +1178,7 @@ public sealed partial class DeskController : IDisposable
     }
     public void Dispose()
     {
-        if (disposed) return; disposed = true; workspaceTimer.Stop(); refresh.Stop(); backupTimer.Stop(); FlushWindows(); CloseStickies(); tray.Visible = false; tray.ContextMenuStrip?.Dispose(); tray.Dispose(); hotkey.Dispose(); summonHotkey.Dispose(); clipHotkey.Dispose();
+        if (disposed) return; disposed = true; Updates.Dispose(); workspaceTimer.Stop(); refresh.Stop(); backupTimer.Stop(); FlushWindows(); CloseStickies(); tray.Visible = false; tray.ContextMenuStrip?.Dispose(); tray.Dispose(); hotkey.Dispose(); summonHotkey.Dispose(); clipHotkey.Dispose();
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= DisplayChanged;
         Microsoft.Win32.SystemEvents.PowerModeChanged -= PowerModeChanged;
         SystemParameters.StaticPropertyChanged -= SystemParametersChanged;

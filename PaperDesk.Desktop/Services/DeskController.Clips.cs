@@ -15,7 +15,7 @@ public sealed partial class DeskController
 
     internal void CaptureScreenClip(bool quick = false)
     {
-        if (disposed || clipPending) return;
+        if (disposed || clipPending || HandingOff) return;
         clipPending = true;
         // The tray and manager menus must be closed before capturing their monitor.
         refresh.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, () => Capture(quick));

@@ -17,7 +17,7 @@ internal sealed record ReleaseUpdate(string Tag, bool Installed, long Size, stri
     internal string Version => Tag[1..];
 }
 
-internal sealed class ReleaseUpdates(HttpClient http, string? verificationKey = null)
+internal sealed class ReleaseUpdates(HttpClient http, string? verificationKey = null) : IReleaseFeed
 {
     private const string Releases = "https://api.github.com/repos/Zkvr/PaperDesk/releases";
     private static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web)
@@ -28,7 +28,7 @@ internal sealed class ReleaseUpdates(HttpClient http, string? verificationKey = 
     internal static string CurrentVersion => typeof(ReleaseUpdates).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!
         .InformationalVersion.Split('+', 2)[0];
 
-    internal async Task<ReleaseUpdate?> FindAsync(string currentVersion, bool installed, CancellationToken token)
+    public async Task<ReleaseUpdate?> FindAsync(string currentVersion, bool installed, CancellationToken token)
     {
         if (!TryVersion(currentVersion, out var current)) throw new InvalidDataException("Unknown PaperDesk version.");
         var stable = current.Stage == 3;
@@ -65,6 +65,8 @@ internal sealed class ReleaseUpdates(HttpClient http, string? verificationKey = 
         return update with { Size = selected.Size, Sha256 = selected.Sha256, Notes = verified.Notes };
     }
 
+    internal static bool IsVersion(string version) => TryVersion(version, out _);
+
     private static GitHubAsset RequireAsset(GitHubRelease release, string name, long limit)
     {
         var items = release.Assets?.Where(item => item?.Name == name).ToArray();
@@ -99,7 +101,7 @@ internal sealed class ReleaseUpdates(HttpClient http, string? verificationKey = 
         return bytes.ToArray();
     }
 
-    internal async Task<string> DownloadAsync(ReleaseUpdate update, string folder, IProgress<int>? progress, CancellationToken token)
+    public async Task<string> DownloadAsync(ReleaseUpdate update, string folder, IProgress<int>? progress, CancellationToken token)
     {
         if (!update.Tag.StartsWith('v') || !TryVersion(update.Version, out _) ||
             update.Size is <= 0 or > UpdateManifest.MaxPackageBytes || !UpdateManifest.IsDigest(update.Sha256))

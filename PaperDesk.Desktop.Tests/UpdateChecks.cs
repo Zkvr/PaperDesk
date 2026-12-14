@@ -1,4 +1,5 @@
 using System.IO;
+using System.IO.Compression;
 using System.Net;
 using System.Net.Http;
 using System.Security.Cryptography;
@@ -14,6 +15,7 @@ static class UpdateChecks
         Directory.CreateDirectory(folder);
         CheckRelease(folder).GetAwaiter().GetResult();
         CheckPortable(folder).GetAwaiter().GetResult();
+        CheckExtraction(folder);
         return 0;
     }
 
@@ -158,6 +160,68 @@ static class UpdateChecks
             "Saving the ZIP must not touch the active copy or data");
         Require(!Directory.EnumerateFiles(folder, "saved.zip.*.part").Any(), "Do not leave partial ZIPs");
         Console.WriteLine("PASS portable ZIP handoff preserves the running copy, profile and previous download on cancellation");
+    }
+
+    private static void CheckExtraction(string folder)
+    {
+        const string version = "1.0.0";
+        var source = Directory.CreateDirectory(Path.Combine(folder, "Old portable")).FullName;
+        var data = Directory.CreateDirectory(Path.Combine(source, "data")).FullName;
+        var marker = Path.Combine(source, "PaperDesk.portable.txt");
+        File.WriteAllText(marker, "0.11.0-preview.1");
+        File.WriteAllText(Path.Combine(data, "sentinel"), "Unchanged");
+        var target = PortableInstall.NextDirectory(source, version);
+        foreach (var entries in new string[][] {
+            ["../sentinel"], ["C:/data"], [@"..\sentinel"], ["data/settings.json"], ["Data/profiles/local/notes.db"],
+            ["PaperDesk.profile.txt"], ["PaperDesk.installed.txt"], ["a.dll", "A.dll"], ["NUL.txt"], ["com2"],
+            ["file.exe:alt"], ["folder./app"], ["file "], ["PaperDesk.exe","PaperDesk.dll","PaperDesk.portable.txt"] })
+        {
+            using var stream = new MemoryStream();
+            using (var zip = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
+                foreach (var name in entries) zip.CreateEntry(name);
+            stream.Position = 0;
+            try
+            {
+                PortableInstall.Extract(stream, source, data, version, CancellationToken.None);
+                throw new InvalidOperationException("Accepted unsafe ZIP: " + entries[0]);
+            }
+            catch (InvalidDataException) { }
+            Require(!Directory.Exists(target) && !Directory.EnumerateDirectories(folder, ".paperdesk-*").Any(),
+                "A failed extraction must not leave a partial application.");
+        }
+
+        Directory.CreateDirectory(target);
+        File.WriteAllText(Path.Combine(target, "PaperDesk.portable.txt"), version);
+        var prior = PortableInstall.StartupCommand(Path.Combine(source, "PaperDesk.exe"), data);
+        Require(PortableInstall.MigratedCommand(target, data, "Old portable", prior) ==
+            PortableInstall.StartupCommand(Path.Combine(target, "PaperDesk.exe"), data) &&
+            PortableInstall.MigratedCommand(target, data, "Old portable", null) == null &&
+            PortableInstall.MigratedCommand(target, data, "Old portable", prior + " --tray") == null &&
+            PortableInstall.MigratedCommand(target, folder, "Old portable", prior) == null,
+            "Startup may follow an exact registration without taking over another profile.");
+        var hint = Path.Combine(target, "PaperDesk.profile.txt");
+        File.WriteAllText(hint, "Old portable");
+        Require(ProfileStorage.Resolve([], target, folder).Root == data, "Restart the new version against the original data.");
+        foreach (var name in new[] { @"..\Other", @"\\host\share", "C:", ".", "..", "aux.dat", "Old portable " })
+        {
+            File.WriteAllText(hint, name);
+            try
+            {
+                ProfileStorage.Resolve([], target, folder);
+                throw new InvalidOperationException("Accepted an invalid sibling reference.");
+            }
+            catch (InvalidDataException) { }
+            Require(ProfileStorage.Resolve(["--data", data], target, folder).Root == data, "An explicit profile takes precedence.");
+        }
+        try
+        {
+            PortableInstall.Extract(Stream.Null, source, data, version, CancellationToken.None);
+            throw new InvalidOperationException("Cannot overwrite a sibling application.");
+        }
+        catch (UpdateFolderExistsException) { }
+        Require(!File.Exists(Path.Combine(folder, "sentinel")) && File.ReadAllText(Path.Combine(data, "sentinel")) == "Unchanged" &&
+            File.ReadAllText(marker) == "0.11.0-preview.1", "Never write outside the new application directory.");
+        Console.WriteLine("PASS portable path containment, reserved names, inventory, profile hints, failed staging and occupied destination");
     }
 
     private static HttpResponseMessage JsonResponse(object value) => new(HttpStatusCode.OK)

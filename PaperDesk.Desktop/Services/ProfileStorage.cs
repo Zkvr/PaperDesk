@@ -21,7 +21,7 @@ internal static class ProfileStorage
 
         var adjacent = Path.Combine(appDirectory, "data");
         if (!IsInstalled(appDirectory))
-            return (adjacent, null);
+            return (PortableInstall.LinkedData(appDirectory) ?? adjacent, null);
         if (!Path.IsPathFullyQualified(localAppData))
             throw new IOException(L.T("Не найдена папка LocalAppData."));
         var installed = Path.Combine(localAppData, "PaperDesk", "data");

@@ -10,6 +10,11 @@ internal class UtilityWindow : Window
     private readonly TextBlock heading;
     private readonly Button close;
     private SizeChangedEventHandler? navigationHandler;
+    private readonly List<RadioButton> tabs = [];
+    protected void SelectSection(int index)
+    {
+        if (index >= 0 && index < tabs.Count) tabs[index].IsChecked = true;
+    }
     protected void RefreshHeading(string title)
     {
         Title = heading.Text = title;
@@ -68,6 +73,7 @@ internal class UtilityWindow : Window
 
     protected void AddSections(params (string Label, Panel Page)[] pages)
     {
+        tabs.Clear();
         var rail = new WrapPanel();
         var scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = pages[0].Page };
         var surface = new Border { CornerRadius = new CornerRadius(16), BorderThickness = new Thickness(1), Padding = new Thickness(18, 16, 12, 16), Child = scroll };
@@ -86,6 +92,7 @@ internal class UtilityWindow : Window
                 scroll.Content = page;
                 scroll.ScrollToTop();
             };
+            tabs.Add(tab);
             rail.Children.Add(tab);
         }
         AdaptNavigation(Width);

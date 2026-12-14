@@ -29,6 +29,21 @@ internal static class ProfileBackups
         return true;
     }
 
+    internal static string BeforeUpdate(NoteStore store, string data, string backups, Settings settings)
+    {
+        var root = Directory.CreateDirectory(Path.Combine(data, "restore-points"));
+        if (root.Attributes.HasFlag(FileAttributes.ReparsePoint)) throw new IOException("Unexpected recovery folder.");
+        var profile = Directory.GetParent(backups)?.Name ?? throw new IOException("Unknown active library.");
+        var suffix = DateTime.UtcNow.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture) + "-" + Guid.NewGuid().ToString("N")[..8];
+        var temporary = Path.Combine(root.FullName, ".pending-" + suffix);
+        var target = Path.Combine(root.FullName, "before-" + suffix);
+        var folder = Directory.CreateDirectory(Path.Combine(temporary, "profiles", profile));
+        store.SnapshotDatabase(Path.Combine(folder.FullName, "notes.db"));
+        File.WriteAllText(Path.Combine(temporary, "settings.json"), Json.Write(settings));
+        Directory.Move(temporary, target);
+        return target;
+    }
+
     internal static string Restore(string file, string dataRoot, bool allowLargeBackup = false)
     {
         if (!string.Equals(Path.GetExtension(file), ".json", StringComparison.OrdinalIgnoreCase))

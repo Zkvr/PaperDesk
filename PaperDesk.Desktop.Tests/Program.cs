@@ -24,6 +24,10 @@ static partial class UiChecks
         if (args is ["--error-log", var errorLogFolder])
             return ErrorLogChecks.Run(errorLogFolder);
         if (args is ["--display-geometry"]) return WindowsShellChecks.CheckGeometry();
+        if (args is ["--verify-release", var verification, var release])
+            return ReleasePackageChecks.Run(verification, release).GetAwaiter().GetResult();
+        if (args is ["--live-release", var live])
+            return ReleasePackageChecks.Run(live).GetAwaiter().GetResult();
         if (args is ["--updates", var updatesFolder]) return UpdateChecks.Run(updatesFolder);
         if (args is ["--seed-performance", var seedFolder, var count])
             return PerformanceChecks.Seed(seedFolder, int.Parse(count));
@@ -42,6 +46,7 @@ static partial class UiChecks
                 System.Globalization.CultureInfo.GetCultureInfo("en-US");
         var app=new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         app.Resources.MergedDictionaries.Add(new ResourceDictionary { Source=new Uri("pack://application:,,,/PaperDesk;component/Controls/Theme.xaml") });
+        if (args is ["--update-ui", var updateUi]) return CheckUpdateUi(updateUi);
         if (args is ["--project-desk", var projectDeskFolder]) return CheckProjectDesk(projectDeskFolder);
         if (args is ["--page-turn", var turnsFolder]) return CheckPageTurn(turnsFolder);
         if (args is ["--preferences", var preferenceFolder]) return CheckPreferences(preferenceFolder);

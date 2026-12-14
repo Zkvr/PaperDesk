@@ -233,7 +233,7 @@
             </Viewbox>
           </DockPanel>
           <DockPanel x:Name="RailFoot" Grid.Row="3" Margin="12,10,12,13">
-            <Button x:Name="UpdateButton" DockPanel.Dock="Right" Visibility="Collapsed" Click="DownloadUpdate"
+            <Button x:Name="UpdateButton" DockPanel.Dock="Right" Visibility="Collapsed" Click="OpenUpdates"
                     Style="{StaticResource AccentButton}" Width="40" Height="40" Padding="0" Margin="0"
                     Content="&#xE896;" FontFamily="Segoe MDL2 Assets" FontSize="14"/>
             <Button x:Name="SettingsButton" ToolTip="{paper:T Text='Параметры'}" Click="SettingsClick" Style="{StaticResource NavAction}" AutomationProperties.Name="{paper:T Text='Параметры'}">
