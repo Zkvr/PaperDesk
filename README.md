@@ -1,82 +1,103 @@
 <p align="center">
-  <img src="media/hero.gif" width="100%" alt="PaperDesk · Sticky notes for Windows. Capture a screen region, turn the paper over to read a caption and find it again by its thumbnail. Works offline without an account.">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="media/cover.png">
+    <img src="media/hero.gif" width="100%" alt="PaperDesk 1.0 for Windows. Sticky notes that feel like real paper. A yellow packing list curls back to reveal the next sheet in a stack.">
+  </picture>
 </p>
 
 <p align="center">
-  <a href="https://github.com/Zkvr/PaperDesk/releases/download/v0.11.0-preview.1/PaperDesk-Setup-win-x64.exe"><img src="media/install.png" width="46%" alt="Install PaperDesk for Windows x64"></a>
+  <a href="https://github.com/Zkvr/PaperDesk/releases/download/v1.0.0/PaperDesk-Setup-win-x64.exe"><img width="46%" src="media/install.png" alt="Download PaperDesk for Windows x64"></a>
   &nbsp;
-  <a href="https://github.com/Zkvr/PaperDesk/releases/download/v0.11.0-preview.1/PaperDesk-Portable-win-x64.zip"><img src="media/portable.png" width="46%" alt="Get the portable ZIP for Windows x64"></a>
+  <a href="https://github.com/Zkvr/PaperDesk/releases/download/v1.0.0/PaperDesk-Portable-win-x64.zip"><img width="46%" src="media/portable.png" alt="Get the portable ZIP"></a>
 </p>
 
 <p align="center">
-  <strong>Windows x64</strong> · <a href="https://github.com/Zkvr/PaperDesk/releases/tag/v0.11.0-preview.1">0.11 preview</a> · <a href="https://github.com/Zkvr/PaperDesk/releases/download/v0.11.0-preview.1/SHA256SUMS.txt">SHA-256</a>
+  <strong>PaperDesk 1.0.0</strong> &nbsp;·&nbsp; Windows 10 &amp; 11 x64 &nbsp;·&nbsp; English &amp; Russian &nbsp;·&nbsp; Works offline
+  <br>
+  <a href="https://github.com/Zkvr/PaperDesk/releases/download/v1.0.0/PaperDesk-1.0.mp4">36-second tour with sound (MP4)</a> &nbsp;·&nbsp; <a href="https://github.com/Zkvr/PaperDesk/releases/tag/v1.0.0">Release notes</a> &nbsp;·&nbsp; <a href="https://github.com/Zkvr/PaperDesk/releases/download/v1.0.0/SHA256SUMS.txt">SHA-256</a> &nbsp;·&nbsp; <a href="docs/USER-GUIDE.md">User guide</a>
 </p>
+
+You’ve found the perfect spot for sunrise. Now you need the picture, the train time and a reminder to pack the camera. **Put them right on your desktop.** PaperDesk keeps the pieces together, even after you close every tab.
 
 ## Write on the back of a screenshot
 
-Press <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>S</kbd> and draw a rectangle. When you let go, the image lands on your desktop. Flip it over to jot down a meeting time, a source or a question. You can still spot the image in the manager.
+Press <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>S</kbd> and draw a rectangle. The view stays on your desk. Flip the clipping over, jot down *Meet here at 06:20*, then turn it face up again.
 
-Want to choose where it lands? Pick **Capture a clip…** from the tray, then drag the cutout into place.
+![A mountain photo becomes a desktop clipping. It moves, turns over for a caption and flips back to the photo.](media/capture.gif)
 
-## A stack for each project
+## Click straight through the paper
 
-![Drag a card out of the manager, drop it on a stack, peel it away and crumple the top sheet into Trash.](media/stacks.gif)
+Pin your itinerary over the timetable. Press <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>T</kbd> to turn it into tracing paper. Pick the train through the sheet, then tap the little pencil to write again.
 
-Grab the dotted grip and drop one sheet on another. Pull a sheet free by its top edge. Send it to **Trash** and the one beneath comes into view.
+![A translucent note stays over the departures board while the 08:04 train is selected underneath it.](media/tracing.gif)
 
-Give a stack a name and choose **Attach file or link…** below the editor. Next time, open **Projects** to bring back the file and the last sheet you used together.
+## Give the trip its own desk
 
-## Pick a look for each note
+Open a project to put everything else away. Spread out the tickets, the packing list and that photo. Check off the camera and the folder shows what’s left. Come back tomorrow and the sheets will be where you left them.
 
-![The Ocean theme with notes in four colors and the paper appearance controls for texture, corners, shadow, transparency and size.](media/workspace.png)
+![PaperDesk opens the Dolomites project, spreads its sheets out and updates the task count as a box is checked.](media/projects.gif)
 
-Click the **color dot** to adjust the texture, corners and shadow of a single sheet. Choose **Graphite**, **Ocean** or **Clay** in Settings → Appearance to change the whole app.
+## A short stack for Sunday
 
-Write checklists and tables, paste a picture and wrap text around it. In the manager, search by title or text, pin favorites and move several notes into a stack.
+A recipe on one sheet. Groceries on another. Drop one on top of the other, pull an arrow to peek at the next page, or peel the bottom handle to take one sheet with you.
 
-### Shortcuts
+![A shopping list lands on a pancake recipe. The page curls back, then a sheet peels away from the stack.](media/stacks.gif)
 
-| Action | Keys |
-| --- | --- |
-| Write a new note | <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>N</kbd> |
-| Clip part of the screen | <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>S</kbd> |
-| Bring notes forward | <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>Space</kbd> |
-| Find and open a note | <kbd>Ctrl</kbd> + <kbd>F</kbd>, then <kbd>Enter</kbd> |
-| Open the manager’s shortcut guide | <kbd>F1</kbd> |
+## Find the note you put away
 
-## Getting started
+Search across your notes, bring a sheet back to the desktop or give it a different paper and pen. The notebook follows Windows into the evening. Pick a theme yourself if you prefer.
 
-Run the installer or extract the entire portable ZIP to a writable folder and open `PaperDesk.exe`. Both packages include .NET and run on Windows 10 build 19041 or newer. The interface follows your Windows language in English or Russian.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="media/manager-ink.png">
+  <img src="media/manager.png" width="100%" alt="PaperDesk’s notebook with search, note previews, a checklist and a photo from the Alps.">
+</picture>
 
-This preview is unsigned. Before updating, export a JSON backup and exit PaperDesk from the tray.
+<p align="center">
+  <a href="media/manager.png">Daylight</a> &nbsp;·&nbsp; <a href="media/manager-ink.png">Ink</a> &nbsp;·&nbsp; <a href="media/folders.png">Project folders</a> &nbsp;·&nbsp; <a href="media/folders-ink.png">Folders at night</a>
+</p>
+
+## Make your first note
+
+1. [Run Setup](https://github.com/Zkvr/PaperDesk/releases/download/v1.0.0/PaperDesk-Setup-win-x64.exe) for your Windows account. Prefer a folder you can move? [Extract the ZIP](https://github.com/Zkvr/PaperDesk/releases/download/v1.0.0/PaperDesk-Portable-win-x64.zip) to a writable location and open `PaperDesk.exe`.
+2. Drag the welcome sheet onto a window, or press <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>N</kbd> for a blank one.
+3. Press <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>Space</kbd> to bring the sheets back within reach.
+
+**Before installing** &nbsp; Windows may show **Unknown publisher**. The 1.0 executables have no Authenticode certificate. [Check your download](docs/USER-GUIDE.md#verify-a-download) against the published hashes. In-app updates use a signed manifest.
 
 <details>
-<summary><strong>Where your notes live</strong></summary>
+<summary><strong>Moving from a preview or checking for updates?</strong></summary>
 
-The installed app stores notes in `%LOCALAPPDATA%\PaperDesk\data`. The portable app uses the `data` folder next to `PaperDesk.exe`. Both work offline without an account.
+Export a JSON backup from **File**, then quit PaperDesk from the tray. Run Setup in the same folder. For a portable preview, keep the original and [move the data folder safely](docs/USER-GUIDE.md#update-paperdesk).
 
-A JSON backup includes notes, images and desktop stacks. To move settings too, close PaperDesk and copy the whole data folder. See the [backup and restore guide](docs/USER-GUIDE.md).
+From 1.0 onward, **Settings → Updates** shows the installed version, release notes and available updates. PaperDesk can check GitHub daily. You decide when to download and install.
 
 </details>
 
 <details>
-<summary><strong>Build PaperDesk on Windows</strong></summary>
+<summary><strong>Where do my notes live?</strong></summary>
 
-Install the .NET SDK pinned in [global.json](global.json), then run
+Notes and images stay on your computer. No account is required. Installed copies use `%LOCALAPPDATA%\PaperDesk\data`. A fresh portable copy uses the `data` folder next to the app. **Settings** shows the active path. [Back up and restore your desk](docs/USER-GUIDE.md#back-up-and-restore).
+
+</details>
+
+<details>
+<summary><strong>Build on Windows</strong></summary>
+
+Install the [.NET SDK pinned here](global.json). From the repository root, run
 
 ```powershell
 dotnet build PaperDesk.sln -c Release
 dotnet run --project PaperDesk.Desktop -c Release
 ```
 
-The bundled editor runs Tiptap and ProseMirror inside Microsoft Edge WebView2. PaperDesk opens its built-in Windows editor if the runtime is missing. To rebuild the offline editor bundle, run `npm ci` and `npm run build` inside `PaperDesk.Desktop/WebEditor`.
-
-[Packaging and release process](docs/RELEASING.md)
+The packaged app includes .NET. The editor uses Tiptap and ProseMirror in WebView2, with a built-in Windows editor as a fallback. Rebuild the editor with `npm ci` and `npm run build` inside `PaperDesk.Desktop/WebEditor`. [Packaging and verification](docs/RELEASING.md) · [Third-party notices](licenses/)
 
 </details>
 
 ---
 
 <p align="center">
-  <a href="docs/USER-GUIDE.md">User guide</a> &nbsp; · &nbsp; <a href="CHANGELOG.md">Changelog</a> &nbsp; · &nbsp; Made by <a href="https://github.com/Zkvr">Zkvr</a>
+  <strong>PaperDesk</strong> &nbsp;·&nbsp; Made by <a href="https://github.com/Zkvr">Zkvr</a>
+  <br>
+  <a href="https://github.com/Zkvr/PaperDesk/releases/tag/v1.0.0">Download 1.0</a> &nbsp;·&nbsp; <a href="CHANGELOG.md">Changelog</a> &nbsp;·&nbsp; <a href="https://github.com/Zkvr/PaperDesk/issues">Report a problem</a>
 </p>

@@ -1,36 +1,69 @@
 # PaperDesk for Windows
 
-PaperDesk keeps sticky notes on your desktop. The Windows x64 packages include .NET. The installer accepts Windows 10 build 19041 and later. This release candidate was tested on Windows 11 x64. The built-in editor opens automatically if the Microsoft Edge WebView2 Runtime is unavailable.
+[Install 1.0](https://github.com/Zkvr/PaperDesk/releases/download/v1.0.0/PaperDesk-Setup-win-x64.exe) · [Portable ZIP](https://github.com/Zkvr/PaperDesk/releases/download/v1.0.0/PaperDesk-Portable-win-x64.zip) · [See the tour](https://github.com/Zkvr/PaperDesk/releases/download/v1.0.0/PaperDesk-1.0.mp4) · [All releases](https://github.com/Zkvr/PaperDesk/releases)
 
-## Install and update
+Use Windows 10 build 19041 or newer on x64, including Windows 11. The packages include .NET. If Microsoft Edge WebView2 is unavailable, PaperDesk opens its built-in Windows editor. Both editors work offline.
 
-1. Choose a version on the [PaperDesk Releases page](https://github.com/Zkvr/PaperDesk/releases). Download the installer or portable ZIP and its `SHA256SUMS.txt`. Preview and RC builds carry the GitHub **Pre-release** label.
-2. Compare the downloaded file’s SHA-256 with the entry for its filename. For the installer, run `Get-FileHash -Algorithm SHA256 -LiteralPath .\PaperDesk-Setup-win-x64.exe` in PowerShell. For the ZIP, use its filename instead.
-3. Run `PaperDesk-Setup-win-x64.exe` to install PaperDesk for your Windows user. For portable use, extract the entire ZIP to a writable folder and start `PaperDesk.exe` there.
+## Install or unpack
 
-Before updating, make a JSON backup and choose **Exit** from the PaperDesk tray icon. For an installed copy, run the newer installer into the current installation folder. For a portable copy, extract the new ZIP to a separate folder and copy the old `data` folder beside the new `PaperDesk.exe` while both copies are closed. Open the new copy and check that your notes are present.
+- **Setup** installs for your Windows account. Run `PaperDesk-Setup-win-x64.exe`. To remove the app, use Windows **Settings → Apps → Installed apps**. Your library stays in your profile.
+- **Portable** keeps a fresh library in a `data` folder next to the program. Extract the entire ZIP into a writable folder and run `PaperDesk.exe`. Keep that folder when moving between machines.
 
-An available update appears as a download button beside **Settings** in the manager. Click it to download and verify the package. An installed copy opens Setup. A portable copy offers to save the ZIP. Extract it to a new folder and use the displayed `--data` command to open your existing profile.
+### Verify a download
 
-Remove the installed app through **Settings → Apps → Installed apps**. After reinstalling, PaperDesk opens the notes in your Windows profile. A portable copy keeps its notes in its own folder, so save a backup or copy `data` before deleting that folder.
+The 1.0 executables do not carry a Windows Authenticode signature. Windows may identify an unknown publisher. Only download from the [official release](https://github.com/Zkvr/PaperDesk/releases/tag/v1.0.0). Compare the full result with the matching line in [SHA256SUMS.txt](https://github.com/Zkvr/PaperDesk/releases/download/v1.0.0/SHA256SUMS.txt). If you see a mismatch, discard the file.
 
-## Use, back up and restore notes
+```powershell
+Get-FileHash -Algorithm SHA256 -LiteralPath .\PaperDesk-Setup-win-x64.exe
+```
 
-- Press **Ctrl+Alt+S** and drag a rectangle to capture a screen clip on release. To position it yourself, choose **Capture a clip…** from the tray, select an area, then drag the clip or press **Enter** to keep it in place. Press **Esc** to cancel during selection.
-- Choose **Flip to add a caption** to write on the back of a clip. Choose **Show the clipped image** to return to the front. Clips are saved with your notes and included in JSON backups.
+For the portable build substitute `PaperDesk-Portable-win-x64.zip`. The [release verification script](RELEASING.md#verify-the-package-signature) can also check either package against the signed update manifest with a trusted copy of the PaperDesk public key.
 
-- **Ctrl+Alt+N** creates a desktop note. **Ctrl+Alt+Space** brings notes forward. In the manager, **Ctrl+F** searches notes and **F1** shows shortcuts and stack gestures.
-- Click the paper-colored dot on a note to change its look. Open **Settings → Appearance** to switch the app theme.
-- For the built-in editor, enable **Lightweight editor (after restart)** in **Settings → Behavior**, save, then exit from the tray and reopen PaperDesk.
-- Choose **Hide notes** in the tray to clear the desktop temporarily. **Restore desktop notes** returns the open sheets to their saved positions.
-- Select a note from a named stack and choose **Attach file or link…** below the editor. **Projects → Resume** opens the source and its stack. Open **Help → Projects** to try the examples.
-- In the manager, choose **File → Export a backup…** and save a **JSON backup**. It includes notes, attachments, archive and trash, stacks, and per-note appearance. Markdown is available as a reading copy of the text.
-- PaperDesk keeps up to seven automatic snapshots of each changed profile, at most one per hour. Choose **File → Restore backup…** to open a JSON snapshot in a separate local profile. Earlier snapshots may still include notes you permanently deleted.
-- To add notes from a backup to your current profile, choose **File → Import notes…**. A note with a matching ID is imported as a separate copy.
-- To preserve application-wide settings along with notes, exit PaperDesk from the tray and copy the entire `data` folder. **Settings** shows the active path. For a full restore, exit PaperDesk and place the copied folder at that path. Keep a copy of the current folder until the restored notes open correctly.
+## Your first five minutes
 
-## Local storage and privacy
+| To do this | Try this |
+| --- | --- |
+| Make a sheet | Drag the welcome sheet onto the desktop or a window, or use **Ctrl+Alt+N**. |
+| Bring sheets forward | Press **Ctrl+Alt+Space**. Use **Hide notes** and **Restore desktop notes** in the tray for a clear desktop. |
+| Save part of the screen | Press **Ctrl+Alt+S** and drag a box. **Esc** cancels. For manual placement choose **Capture a clip…** from the tray, select an area, then drag or press **Enter**. |
+| Annotate a clip | Choose **Flip to add a caption**. Write on the back, then choose **Show the clipped image**. |
+| Remove a picture from text | Select the image and press **Delete** or **Backspace**. Use **Ctrl+Z** to undo while editing. |
+| Make a stack | Drag one sheet by the top grip onto another. Pull the bottom handle to peel off one sheet. |
+| Turn a page | Drag the right arrow left to peek. Slide back to cancel. Click an arrow, scroll over the controls or press **Ctrl+PageUp** / **Ctrl+PageDown**. |
+| Find a note | Use **Ctrl+F** in the manager. **F1** shows shortcuts and gestures. |
+| Close the app completely | Choose **File → Quit PaperDesk** or **Quit** in the tray. |
 
-The GitHub Windows edition saves your notes, attachments and preferences on the computer. You can use it offline without an account. An installed copy uses `%LOCALAPPDATA%\PaperDesk\data`. A portable copy uses `data` beside `PaperDesk.exe`.
+Click the paper-colored dot to choose a finish. In **Settings**, choose the language or follow Windows. **Appearance** lets you keep the system theme or choose your own. The lightweight editor option in **Behavior** takes effect after a restart.
 
-JSON backups and copies of `data` can contain the full text and images of your notes. Store them where you control access. The local troubleshooting log records error categories and codes. Windows manages its own WebView2 Runtime updates.
+## Work over another window
+
+Use the pin to keep a sheet in front. **Settings → Over other apps** controls automatic pinning on drop, full-screen hiding and exceptions by executable name. A normally maximized window stays usable with your sheets. For a game or presentation that behaves differently, add its executable to the appropriate list and save.
+
+The sheet mode control offers **Edit**, **Read** and **Tracing paper**. Use **Ctrl+Shift+T** on the active sheet to click through it. Adjust the paper density, then use the pencil tab, **Return to editing** in the tray or **Ctrl+Alt+Space** to type again.
+
+## Make room for a project
+
+In **Projects**, create a folder or start with an existing stack. Add notes and optionally attach a file or website. A linked file stays in its original location, so keep a separate copy of the file when moving your library.
+
+**Open project** clears the other sheets from view. New sheets and clips go into this project. **Spread out** places up to six sheets side by side. **Gather** brings them back into the stack. Click **×** beside the project name or choose **Return to my desk** in the tray to restore the previous desk. The project keeps its layout.
+
+![The project shelf in PaperDesk](../media/folders.png)
+
+## Update PaperDesk
+
+**Coming from a preview?** First [make a backup](#back-up-and-restore), then quit from the tray. Run Setup in the same folder. For a portable preview, extract the 1.0 ZIP into a new folder. With both apps closed, copy the old `data` folder beside the new `PaperDesk.exe`. Verify the new library before moving the original. If you already specify `--data`, use the same path.
+
+**From version 1.0**, open **Settings → Updates → Check for updates**. You can also leave automatic checks enabled. PaperDesk checks GitHub Releases daily while running and lets you know about new stable versions. Turn this off in the same pane and save your settings to avoid automatic checks. The current version’s notes are available offline.
+
+1. Read the changes and select **Download update**. You can cancel during the transfer. PaperDesk checks the signed manifest, package size and SHA-256.
+2. Save pending settings. Choose **Install and close** for Setup or **Open new version** for portable. PaperDesk waits for edits to save and makes a local recovery copy before handing over. If a save, verification or backup fails, resolve the warning and try again.
+3. For a portable update, the new application opens from a sibling folder. **Keep the previous folder** if it holds your data. The new copy can refer to it through `PaperDesk.profile.txt`. Check the active data path in Settings before moving anything. **Save ZIP…** is available for a manual update.
+
+## Back up and restore
+
+- **File → Export a backup… → JSON backup** includes notes, images, archive, trash, stacks, projects and paper choices. Markdown is a reading copy of the text.
+- **File → Restore backup…** opens a JSON snapshot in a separate profile. PaperDesk keeps up to seven automatic snapshots per changed profile, at most one per hour. Earlier snapshots may include permanently deleted content.
+- **File → Import notes…** adds notes to the current profile. A matching ID becomes a separate copy.
+- To include app settings, quit PaperDesk and copy the entire active data folder. Installed copies normally use `%LOCALAPPDATA%\PaperDesk\data`. Check **Settings** for the actual location. Restore with PaperDesk closed and keep the original until the restored library opens correctly.
+
+No account is required. Notes, images and settings are stored locally. Update checks contact GitHub for release information without sending note contents. Backups and recovery copies can include private text and images. Protect them as you would the original library.

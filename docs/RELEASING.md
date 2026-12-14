@@ -1,43 +1,52 @@
 # Building and releasing PaperDesk for Windows
 
-## Version and packages
+## Prepare a version
 
-Set `Version` in `PaperDesk.Desktop/PaperDesk.Desktop.csproj`. PaperDesk uses `MAJOR.MINOR.PATCH`. Breaking changes increment `MAJOR`, compatible features increment `MINOR`, and fixes increment `PATCH`. The `-preview.N`, `-beta`, and `-rc` suffixes mark prereleases. The Git tag uses the same version with a `v` prefix. Record changes in the [changelog](../CHANGELOG.md).
+Use the SDK in [global.json](../global.json), Node 24.12.0, PowerShell 7.4+ and Inno Setup 7.1.1 x64. The workflow pins the compiler installer and ISCC hashes. Run interactive checks in an isolated Windows session with synthetic data. Review [the dependency inventory](../licenses/components.json) when updating packages.
 
-Use the SDK pinned in `global.json` and Inno Setup 7.1.1 x64 to reproduce a build. CI checks the hashes of the compiler installer and `ISCC.exe`. The ZIP uses fixed entry ordering and timestamps. Inno Setup excludes source file timestamps. Compare SHA-256 for unsigned builds of the same source with the pinned tools. [Inno Setup download verification](https://jrsoftware.org/isdl-verify.php).
+1. Set `Version` in `PaperDesk.Desktop/PaperDesk.Desktop.csproj`. Use a matching `vMAJOR.MINOR.PATCH` tag. Preview, beta and RC suffixes mean prerelease.
+2. Add `docs/releases/VERSION.txt` and `PaperDesk.Desktop/Assets/Changes/VERSION.ru.txt` for the offline viewer. Write the full GitHub notes in `docs/releases/VERSION.md` and update [the changelog](../CHANGELOG.md).
+3. Review links, screenshots and signing status. Check that the release commit contains no profiles, build products, credentials or private keys.
 
 ```powershell
-./scripts/package-release.ps1 -Compiler '<path to ISCC.exe>' -Output artifacts/rc -ExpectedTag v0.7.0-rc
-$manifest = ./scripts/write-winget-manifests.ps1 -Release artifacts/rc
+./scripts/verify-windows.ps1 -Interactive
+$build = 'artifacts/release'
+$compiler = ./scripts/install-inno.ps1 -Destination (Join-Path $env:TEMP 'PaperDeskInno')
+./scripts/package-release.ps1 -Compiler $compiler -Output $build -ExpectedTag v1.0.0
+```
+
+Branch checks build the ZIP. Tag pushes and manual runs also build Setup and WinGet manifests. CI does not have the production update key. For an Authenticode-enabled build, follow [Windows signing](WINDOWS-SIGNING.md) **before** signing the update metadata. PaperDesk 1.0.0 has no Authenticode certificate.
+
+## Prepare the signed feed
+
+Test the exact build on a clean profile and as an upgrade. Check first launch, relaunch, editing, clips, projects, settings, backups and uninstall. Copy any release videos into the package folder first. On the release machine use the Windows account that holds the matching CNG key. Never upload or commit a private key. A replacement public key needs a migration through a version trusted by existing clients.
+
+```powershell
+./scripts/sign-update.ps1 -Release $build -Notes docs/releases/1.0.0.txt
+$manifest = ./scripts/write-winget-manifests.ps1 -Release $build
 winget validate --manifest $manifest
 ```
 
-The Windows workflow builds the ZIP for branch and pull request checks. Tag pushes and manual runs also build the installer and WinGet manifests. The tag must match the desktop project version. Download the installer, ZIP, and `SHA256SUMS.txt` from one Actions run and verify their hashes. `release.json` records the version, tag, and prerelease flag.
+The detached signature covers the exact UTF-8 bytes of `PaperDesk-Update.json`. It authenticates the tag, release notes, filenames, sizes and SHA-256 of Setup and ZIP. The signature uses ECDSA P-256 with SHA-256 and 64-byte IEEE P1363 encoding. The separate checksum list also covers the manifest, signature, release metadata and included films. Do not edit the manifest after signing.
 
-## GitHub Releases and WinGet
+## Verify the package signature
 
-Use an existing tag to create a draft release. Verify the uploaded assets and the **Pre-release** label before publishing. Prereleases have `Latest` disabled. A stable release uses a tag without a suffix. [GitHub CLI documentation](https://cli.github.com/manual/gh_release_create).
+Use a previously trusted checkout containing [the verification key](../PaperDesk.Desktop/Assets/update-public.pem). Save either or both packages, `PaperDesk-Update.json` and `PaperDesk-Update.sig` to the same folder. In PowerShell 7.4+ run
 
 ```powershell
-$build = 'artifacts/rc'
-$release = Get-Content "$build/release.json" -Raw | ConvertFrom-Json
-$flags = @('--verify-tag', '--draft', '--repo', 'Zkvr/PaperDesk', '--title', "PaperDesk $($release.version)", '--notes-file', "$build/release-notes.md")
-if ($release.prerelease) { $flags += @('--prerelease', '--latest=false') }
-gh release create $release.tag @flags "$build/PaperDesk-Setup-win-x64.exe" "$build/PaperDesk-Portable-win-x64.zip" "$build/SHA256SUMS.txt"
+./scripts/verify-update.ps1 -Release 'C:\Downloads\PaperDesk' -Tag v1.0.0
 ```
 
-The preview manifest uses `Zkvr.PaperDesk.Preview` and includes the versioned installer URL, SHA-256, and Inno Setup product code. The final installer must be available at the recorded URL before catalog submission. `winget validate` checks the manifest locally. Catalog submission also checks downloading and installing the package. [WinGet validation](https://learn.microsoft.com/en-us/windows/package-manager/package/winget-validation).
+A successful check names each verified package. Stop if the tag, signature or file does not match. Checksums alone cannot establish the identity of a publisher. On first installation, make sure the verification key comes from a source you trust.
 
-## Signing and distribution
+## Publish and test
 
-Versioned GitHub Releases provide the installer and portable ZIP. Keep the asset names generated by `package-release.ps1` and confirm GitHub reports a SHA-256 digest for each asset. The app checks the size and digest before opening Setup or offering to save the portable ZIP. Extract the ZIP to a new folder and pass the existing profile with `--data`. The ZIP includes a program file manifest for compatibility with earlier portable releases. Signed distribution uses Authenticode with a consistent publisher and SHA-256 for the final packages. WinGet can fetch the same installer with its pinned hash.
+Push the reviewed commit and matching tag, and wait for the Windows workflow. Create a draft [GitHub release](https://cli.github.com/manual/gh_release_create) against that tag. Use the exact files tested together, including the two packages, manifest, signature, `release.json`, `SHA256SUMS.txt` and any films. Compare remote sizes and digests before publishing. Mark previews as prereleases, keep them out of Latest and use Latest for a stable release. Do not replace an already published package in place.
 
-Azure Artifact Signing depends on publisher location and eligibility. A trusted code-signing certificate is another option. Sign the application EXE and configure `SignTool` in Inno Setup for Setup, its temporary copies, and the uninstaller. Verify the certificate chain, SHA-256, and a trusted timestamp, then regenerate checksums and WinGet manifests. The RC installer is unsigned. [Windows signing options](https://learn.microsoft.com/windows/apps/package-and-deploy/code-signing-options), [Inno Setup SignTool](https://jrsoftware.org/ishelp/topic_setup_signtool.htm).
+The desktop test assembly supports `--verify-release <empty-test-dir> <release-dir>` before publishing and `--live-release <empty-test-dir>` after publishing. These checks use the production client, validate both packages and exercise portable profile reuse. Verify the release links and check **Settings → Updates** from a packaged build.
 
-The Microsoft Store can sign MSIX packages after certification. Submitting the current EXE through the Store would require publisher signatures for the installer and PE files, a permanent versioned HTTPS URL, and a silent offline installation. An MSIX transition would need separate testing of profile migration and startup behavior. [Store requirements for MSI and EXE](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msi/app-package-requirements), [MSIX requirements](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/package-version-numbering).
+WinGet submission is separate. The stable manifest uses `Zkvr.PaperDesk` and previews use `Zkvr.PaperDesk.Preview`. Validate the URL and hash against the public installer before any [catalog submission](https://learn.microsoft.com/en-us/windows/package-manager/package/winget-validation).
 
-## Licenses and notices
+## Notices
 
-PaperDesk source licensing is pending. The MIT license permits use, modification, and distribution with the copyright notice. Apache-2.0 adds explicit patent terms. [MIT](https://opensource.org/license/mit), [Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0).
-
-Dependency notices are in `licenses/` and `WebEditor/THIRD-PARTY-NOTICES.txt`. Verify them against the ZIP and installer when dependencies change. Inno Setup is separately licensed. [Inno Setup license](https://github.com/jrsoftware/issrc/blob/is-7_1_1/license.txt).
+PaperDesk has no open-source license grant at this time. The licenses of bundled components apply to those components. The distribution includes [dependency notices](../licenses/), the [editor notices](../PaperDesk.Desktop/WebEditor/THIRD-PARTY-NOTICES.txt) and required runtime notices. [Inno Setup license](https://github.com/jrsoftware/issrc/blob/is-7_1_1/license.txt).

@@ -1,5 +1,16 @@
 # PaperDesk changelog
 
+## 1.0.0
+
+- Drag a sheet over another app, pin it and turn it into adjustable tracing paper. Click through to the window underneath and come back with the pencil tab.
+- Hide sheets in full screen with per-app exceptions. Pick English or Russian, follow Windows for light and dark mode, or choose your own theme.
+- Open a project folder, see the next task, spread out up to six sheets and return to your previous desk. Projects keep their layout.
+- Pull an arrow to peek into a stack. Pages bend around the grip as you move them. Fixed a gap and a dark seam at the corner of turning pages.
+- Delete a selected image like text and undo the change in either editor. Keep edits and attachments together when saving.
+- Check stable GitHub releases from Settings, read the installed version’s changes offline and download verified updates. The app backs up local data before switching versions.
+
+[Installation and migration](docs/USER-GUIDE.md) · [Release 1.0.0](https://github.com/Zkvr/PaperDesk/releases/tag/v1.0.0)
+
 ## 0.11.0-preview.1
 
 - Press **Ctrl+Alt+S** and drag over part of your screen to keep it on your desktop. Turn the clip over to write a caption.
