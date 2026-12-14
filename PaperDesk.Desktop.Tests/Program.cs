@@ -1363,7 +1363,15 @@ static partial class UiChecks
         var frames = 0;
         var last = PaperPose.Flat;
         var grip = new Point(.23, .08);
-        var response = new PaperDragResponse(pose => { frames++; last = pose; });
+        // Observe the actual render callbacks. A background timer can run after a full
+        // spring excursion if the dispatcher is busy painting other windows.
+        var leftwardFrame = 0;
+        var response = new PaperDragResponse(pose =>
+        {
+            frames++;
+            last = pose;
+            if (pose.Flex.X < 0) leftwardFrame = frames;
+        });
         try
         {
             response.Grab(grip, peel: false);
@@ -1374,9 +1382,8 @@ static partial class UiChecks
             Pump(180);
             Require(frames == paused, "Settled motion must unsubscribe from the rendering loop");
             response.Follow(new Vector(-550, 100), .3);
-            var resumed = false;
-            Pump(500, () => resumed = frames > paused && last.Flex.X < 0);
-            Require(resumed, "Moving again must resume the rendering loop");
+            Pump(500, () => leftwardFrame > paused);
+            Require(leftwardFrame > paused, $"Moving again must resume the rendering loop (paused at {paused}, reached {frames}, left at {leftwardFrame})");
             response.Release();
             Pump(650);
             Require(last.Flex == default && last.Peel == 0 && last.Back == default && last.Rear == default,
